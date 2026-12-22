@@ -11,6 +11,7 @@ import { shareCard } from '../shareCard.js';
 import { useStore } from '../store.js';
 import { buildStamp } from '../version.js';
 import { AddFiles, Chevron, Verdict } from './bits.js';
+import { Ring } from './game-bits.js';
 import { Range, Thumb, type Group } from './Field.js';
 import { TargetRows } from './Today.js';
 
@@ -28,7 +29,7 @@ const clubsHit = (s: ShotSession): string => {
 };
 
 export function Sessions() {
-  const { sessions, error } = useStore();
+  const { sessions, error, career, facts } = useStore();
   const { open } = useNav();
   return (
     <div className="view narrow">
@@ -41,7 +42,7 @@ export function Sessions() {
       </header>
       <div className="pad">
         {error && <p className="note error" role="alert">{error}</p>}
-        <ul className="rows" style={{ marginTop: 14 }}>
+        <ul className="rows panel" style={{ paddingBlock: 4 }}>
           {sessions.map((s) => (
             <li key={s.id}>
               <button type="button" className="row" onClick={() => open({ name: 'session', id: s.id })}>
@@ -49,9 +50,11 @@ export function Sessions() {
                 <span className="grow">
                   <span className="title">{dayDate(s.startedAt)}</span>
                   <span className="sub">{sessionKindLabel(s.kind)}, {plural(s.shots.length, 'shot')}</span>
-                  <span className="sub">{clubsHit(s)}</span>
+                  <span className="sub">{clubsHit(s)}{career.gains.get(s.id)?.badges.length ? `. ${plural(career.gains.get(s.id)!.badges.length, 'new badge')}` : ''}</span>
                 </span>
-                <Chevron />
+                {facts[s.id]?.score != null
+                  ? <Ring value={facts[s.id]!.score! / 100} size={48} width={5}><span style={{ fontSize: 20 }}>{facts[s.id]!.score}</span></Ring>
+                  : <Chevron />}
               </button>
             </li>
           ))}
@@ -192,7 +195,7 @@ function Score({ report: { report } }: { report: Read }) {
   return (
     <section className="section" style={{ marginTop: 10 }}>
       <details>
-        <summary><span><span style={{ font: '700 30px/1 var(--sign)' }}>{score.total}</span> out of 100 for this session</span></summary>
+        <summary><span><span style={{ font: '700 38px/1 var(--sign)' }}>{score.total}</span> out of 100 for this session</span></summary>
         <ul className="stack">
           {score.components.map((c) => (
             <li key={c.id}>

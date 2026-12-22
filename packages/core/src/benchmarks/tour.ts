@@ -18,14 +18,16 @@ import type { Club } from '../schema.js';
  *   - **Speed-dependent**: ball speed, carry, height. Compared only after
  *     scaling to the player's own club speed — see `speedAdjusted` below.
  *
- * PROVENANCE. TrackMan's published PGA and LPGA Tour averages, 2023 tables.
+ * PROVENANCE. TrackMan's published PGA and LPGA Tour averages for the 2023
+ * season, released in May 2024 and still the newest set when checked in
+ * December 2026.
  * Ball speed is derived as club speed × smash factor rather than transcribed:
  * the two agree to within rounding everywhere, and deriving it keeps the table
  * internally consistent by construction rather than by luck.
  */
 
-export const TOUR_TABLE_REVISED_AT = '2023';
-export const TOUR_TABLE_SOURCE = 'TrackMan published PGA and LPGA Tour averages, 2023.';
+export const TOUR_TABLE_REVISED_AT = '2024-05';
+export const TOUR_TABLE_SOURCE = 'TrackMan published PGA and LPGA Tour averages, 2023 season, released May 2024.';
 
 export interface TourRow {
   clubSpeed: number;

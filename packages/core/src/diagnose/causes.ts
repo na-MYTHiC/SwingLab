@@ -1,3 +1,4 @@
+import type { ClubProfile } from '../stats/dispersion.js';
 import type { Finding } from './types.js';
 import { impactOf, type Impact } from './impact.js';
 
@@ -123,12 +124,12 @@ function linkApplies(cause: Finding, effect: Finding): boolean {
  * placed directly beneath their cause, so the plan does not send anyone to
  * practise the same fault three times under three names.
  */
-export function prioritise(findings: Finding[]): Prioritised[] {
+export function prioritise(findings: Finding[], profiles: ClubProfile[] = []): Prioritised[] {
   const byKey = new Map<string, Finding>();
   for (const finding of findings) byKey.set(key(finding), finding);
 
   const impacts = new Map<string, Impact>();
-  for (const finding of findings) impacts.set(key(finding), impactOf(finding));
+  for (const finding of findings) impacts.set(key(finding), impactOf(finding, profiles));
 
   // Which present findings does each present finding explain?
   const resolves = new Map<string, { key: string; strength: number }[]>();

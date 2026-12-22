@@ -1,20 +1,18 @@
+import { useState } from 'react';
 import { handicapRangeText, type Achievement } from '@swinglab/core';
 import { capital, clubName } from '../golf.js';
 import type { Direction, Movement } from '../data.js';
 import { dayDate, num, plural, shortDate } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
-import { Chevron, Verdict } from './bits.js';
+import { Verdict } from './bits.js';
 import { useWidth } from './Field.js';
+import { LevelStrip, Medal, Ring } from './game-bits.js';
 
 const SAY: Record<Direction, string> = {
-  better: 'You are getting better.',
-  slipping: 'You have slipped a little.',
-  mixed: 'Some of it is better, some is worse.',
-  holding: 'You are holding steady.',
-  unknown: 'Too early to say.',
+  better: 'You are getting better.', slipping: 'You have slipped a little.',
+  mixed: 'Some of it is better, some is worse.', holding: 'You are holding steady.', unknown: 'Too early to say if you are improving.',
 };
-
 const WHAT: Record<string, { name: string; unit: string; dp: number }> = {
   carryConsistency: { name: 'distance spread', unit: ' yds', dp: 0 },
   strikeConsistency: { name: 'strike spread', unit: ' mm', dp: 0 },
@@ -22,67 +20,65 @@ const WHAT: Record<string, { name: string; unit: string; dp: number }> = {
 };
 
 export function ProgressTab() {
-  const { progress, sessions, latest, last, focus } = useStore();
-  const { open } = useNav();
+  const { progress, sessions, latest, focus, career, counting, badges } = useStore();
   const { direction, movements } = progress;
   const changed = movements.filter((m) => m.moved);
-  // Always say how the thing being worked on is going, moved or not. Hiding it
-  // under good news about something else is how a verdict loses its trust.
   const mine = movements.find((m) => m.trend.club === focus?.club && m.trend.metric === ABOUT(focus.id))
     ?? movements.find((m) => m.trend.metric === 'carryConsistency');
   const lines = [...new Set([...changed.slice(0, 2), ...(mine ? [mine] : []), ...(changed.length ? changed : movements)])].slice(0, 3);
-
-  // The same session the milestones are judged on, so the two cannot disagree.
+  // The same session the badges are judged on, so the two cannot disagree.
   const handicap = latest?.report.handicap ?? null;
 
-  const badges = latest?.report.achievements ?? [];
-  const next = nearest(badges);
-  const hits = last?.results.filter((r) => r.met).length ?? 0;
-
   return (
-    <div className="view narrow">
-      <header className="top pad"><p>Across {plural(sessions.length, 'session')}</p></header>
+    <div className="view">
+      <header className="top pad"><h1>Your game</h1></header>
       <div className="pad">
-        <h1>{verdict(direction, changed)}</h1>
-        <p style={{ marginTop: 10 }}>{explain(direction, changed, sessions.length)}</p>
+        <div className="two">
+          <section className="panel">
+            <LevelStrip career={career} />
+            <dl className="stat-row" style={{ marginTop: 14 }}>
+              <div><dt>XP</dt><dd>{career.xp.toLocaleString('en-US')}</dd></div>
+              <div><dt>week run</dt><dd>{career.weeks}</dd></div>
+              <div><dt>badges</dt><dd>{badges.filter((b) => b.earned).length}</dd></div>
+            </dl>
+            <p className="sub" style={{ marginTop: 12 }}>
+              {counting ? 'Still counting your older sessions.'
+                : 'XP comes from session scores, badges, targets, tests and beating your bests. Hitting more balls earns nothing.'}
+            </p>
+          </section>
+          <section className="panel panel-gap">
+            <h2>{verdict(direction, changed)}</h2>
+            <p style={{ marginTop: 8 }}>{explain(direction, changed, sessions.length)}</p>
+            {handicap && (
+              <p className="muted" style={{ marginTop: 10 }}>
+                Newest session: ball-striking of a {handicapRangeText(handicap.low, handicap.high)} handicap. Full swings only, so not your short game or putting.
+              </p>
+            )}
+          </section>
+        </div>
 
-        {lines.length > 0 && (
+        <section className="section">
+          <h2>Badges</h2>
+          <div className="panel"><Wall /></div>
+        </section>
+
+        {career.records.length > 0 && (
           <section className="section">
-            {lines.map((m) => <Line key={`${m.trend.club}${m.trend.metric}`} m={m} />)}
+            <h2>Personal bests</h2>
+            <ul className="rows panel" style={{ paddingBlock: 6 }}>
+              {career.records.slice(0, 8).map((r) => (
+                <li key={r.id} className="row"><span className="grow title">{r.label}</span><span className="end" style={{ fontSize: 23 }}>{r.value}</span></li>
+              ))}
+            </ul>
           </section>
         )}
 
-        <section className="section">
-          <ul className="rows">
-            {last && (
-              <li>
-                <button type="button" className="row" onClick={() => open({ name: 'last-time' })}>
-                  <span className="grow"><span className="title">Targets from last time</span><span className="sub">Set on {dayDate(last.since)}</span></span>
-                  <span className="end">{hits} of {last.results.length}</span><Chevron />
-                </button>
-              </li>
-            )}
-            {handicap && (
-              <li className="row">
-                <span className="grow">
-                  <span className="title">Newest session: ball-striking of a {handicapRangeText(handicap.low, handicap.high)} handicap</span>
-                  <span className="sub">Full swings only, so not your short game or putting.</span>
-                </span>
-              </li>
-            )}
-            {badges.length > 0 && (
-              <li>
-                <button type="button" className="row" onClick={() => open({ name: 'milestones' })}>
-                  <span className="grow">
-                    <span className="title">{next ? `Next milestone: ${next.name}` : 'Every milestone earned'}</span>
-                    <span className="sub">{next ? next.requirement : 'Nothing left to collect.'}</span>
-                  </span>
-                  <Chevron />
-                </button>
-              </li>
-            )}
-          </ul>
-        </section>
+        {lines.length > 0 && (
+          <section className="section">
+            <h2>Over time</h2>
+            <div className="panel" style={{ paddingBlock: 4 }}>{lines.map((m) => <Line key={`${m.trend.club}${m.trend.metric}`} m={m} />)}</div>
+          </section>
+        )}
       </div>
     </div>
   );
@@ -102,24 +98,51 @@ function verdict(d: Direction, changed: Movement[]): string {
   return SAY[d];
 }
 
-const nearest = (a: Achievement[]) => a.filter((x) => !x.earned).sort((x, y) => y.progress - x.progress)[0] ?? null;
-
 function explain(d: Direction, changed: Movement[], n: number): string {
   if (d === 'unknown') {
-    return n < 3
-      ? `${capital(plural(3 - n, 'more session'))} with the same club and this can tell you.`
+    return n < 3 ? `${capital(plural(3 - n, 'more session'))} with the same club and this can tell you.`
       : 'It needs the same club, hit freely rather than at set targets, in three sessions.';
   }
   if (d === 'holding') return 'Nothing has moved by more than your normal shot-to-shot variation.';
   const name = (m: Movement) => `${clubName(m.trend.club)} ${WHAT[m.trend.metric]!.name}`;
+  const join = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`);
   const up = changed.filter((m) => m.moved === 'better').map(name);
   const down = changed.filter((m) => m.moved === 'worse').map(name);
-  const join = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`);
-  return [
-    up.length ? `Less ${join(up)}.` : '',
-    down.length ? `More ${join(down)}.` : '',
-    'Anything else moved by no more than your normal shot-to-shot variation.',
-  ].filter(Boolean).join(' ');
+  return [up.length ? `Less ${join(up)}.` : '', down.length ? `More ${join(down)}.` : '',
+    'Anything else moved by no more than your normal shot-to-shot variation.'].filter(Boolean).join(' ');
+}
+
+/** Every badge, won ones first, each saying what it takes when tapped. */
+function Wall() {
+  const { badges, career } = useStore();
+  const [open, setOpen] = useState<string | null>(null);
+  const all = [...badges];
+  const won = (a: Achievement) => a.earned;
+  const metal = { gold: 0, silver: 1, bronze: 2 };
+  all.sort((a, b) => Number(won(b)) - Number(won(a)) || (won(a) ? metal[a.tier] - metal[b.tier] : b.progress - a.progress));
+  if (all.length === 0) return <p className="muted">Hit fifteen or more shots in a session to start earning them.</p>;
+  const shown = all.find((a) => a.id === open);
+  const when = shown ? career.badges.get(shown.id) : null;
+  return (
+    <>
+      {shown && (
+        <div className="note" style={{ margin: '0 0 18px', color: 'var(--ink)' }} aria-live="polite">
+          <span className="title">{shown.name}</span>
+          {shown.requirement}. {won(shown) ? `Won${when ? ` on ${shortDate(new Date(`${when}T12:00`))}` : ''}.` : `You are ${Math.min(99, Math.round(shown.progress * 100))}% of the way.`}
+        </div>
+      )}
+      <ul className="wall">
+        {all.map((a) => (
+          <li key={a.id}>
+            <button type="button" aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? null : a.id)}>
+              <Medal tier={a.tier} earned={won(a)} progress={a.progress} />
+              <span className={won(a) ? undefined : 'locked-name'}>{a.name}<span className="sr-only">{won(a) ? `, ${a.tier}, won` : ', not yet won'}</span></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 function Line({ m }: { m: Movement }) {
@@ -132,6 +155,8 @@ function Line({ m }: { m: Movement }) {
   const x = (i: number) => 6 + (i / Math.max(1, pts.length - 1)) * (width - 12);
   const y = (v: number) => base - (v / max) * (base - 22);
   const show = (v: number) => `${num(v, w.dp)}${w.unit}`;
+  const last = pts[pts.length - 1]!;
+  const lift = (v: number) => (y(v) - 12 < 14 ? y(v) + 26 : y(v) - 12);
   return (
     <div className="trend" ref={ref}>
       <div className="trend-head">
@@ -145,30 +170,55 @@ function Line({ m }: { m: Movement }) {
         <svg viewBox={`0 0 ${width} ${H}`} aria-hidden="true">
           <path d={pts.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.v)}`).join(' ')} />
           {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.v)} r={i === pts.length - 1 ? 6 : 3.5} />)}
-          <text x={0} y={y(pts[0]!.v) - 12 < 12 ? y(pts[0]!.v) + 24 : y(pts[0]!.v) - 12}>{show(pts[0]!.v)}</text>
-          <text x={width} y={y(pts[pts.length - 1]!.v) - 14 < 12 ? y(pts[pts.length - 1]!.v) + 26 : y(pts[pts.length - 1]!.v) - 14} textAnchor="end">{show(pts[pts.length - 1]!.v)}</text>
+          <text x={0} y={lift(pts[0]!.v)}>{show(pts[0]!.v)}</text>
+          <text x={width} y={lift(last.v)} textAnchor="end">{show(last.v)}</text>
           <text x={0} y={H - 2}>{shortDate(pts[0]!.d)}</text>
-          <text x={width} y={H - 2} textAnchor="end">{shortDate(pts[pts.length - 1]!.d)}</text>
+          <text x={width} y={H - 2} textAnchor="end">{shortDate(last.d)}</text>
         </svg>
       )}
     </div>
   );
 }
 
-export function Milestones() {
-  const { latest } = useStore();
-  const all = [...(latest?.report.achievements ?? [])].sort((a, b) => Number(a.earned) - Number(b.earned) || b.progress - a.progress);
+/** What a session was worth, the moment it is added. */
+export function Results({ id }: { id: string }) {
+  const { career, readOf, last } = useStore();
+  const { close } = useNav();
+  const r = readOf(id);
+  const gain = career.gains.get(id);
+  if (!r) return null;
+  const score = r.report.score?.total ?? null;
+  const hits = last?.results.filter((x) => x.met).length ?? 0;
   return (
-    <div className="pad narrow">
-      <p className="muted">Judged on your newest session.</p>
-      <ul className="rows">
-        {all.map((a) => (
-          <li key={a.id} className="row">
-            <span className="grow"><span className="title">{a.name}</span><span className="sub">{a.requirement}</span></span>
-            {a.earned ? <Verdict kind="good">Earned</Verdict> : <span className="muted">{Math.min(99, Math.round(a.progress * 100))}%</span>}
-          </li>
-        ))}
-      </ul>
+    <div className="results pad">
+      <div>
+        <p className="muted">{dayDate(r.session.startedAt)}</p>
+        <h1>{score === null ? 'Session added' : score >= 85 ? 'Outstanding session' : score >= 70 ? 'Strong session' : score >= 50 ? 'Solid work' : 'One to build on'}</h1>
+      </div>
+      <Ring value={(score ?? 100) / 100} size={184} width={14}>
+        {score ?? r.report.shotCount}<small>{score === null ? 'shots' : 'out of 100'}</small>
+      </Ring>
+      {gain && gain.badges.length > 0 && (
+        <ul className="won">
+          {gain.badges.slice(0, 6).map((b) => <li key={b.id}><Medal tier={b.tier} earned size={64} />{b.name}</li>)}
+          {gain.badges.length > 6 && <li style={{ alignContent: 'center' }}>and {gain.badges.length - 6} more</li>}
+        </ul>
+      )}
+      <div className="panel">
+        <LevelStrip career={career} />
+        {gain && (
+          <ul className="rows" style={{ marginTop: 6 }}>
+            {gain.parts.map((p) => (
+              <li key={p.label} className="row" style={{ minHeight: 44, paddingBlock: 6 }}><span className="grow">{p.label}</span><span className="pill">+{p.xp} XP</span></li>
+            ))}
+            {gain.records.slice(0, 3).map((x) => (
+              <li key={x.id} className="row" style={{ minHeight: 44, paddingBlock: 6 }}><span className="grow">{x.label}</span><strong>{x.value}</strong></li>
+            ))}
+          </ul>
+        )}
+        {last && <p className="sub" style={{ marginTop: 8 }}>{hits} of {last.results.length} targets from last time hit.</p>}
+      </div>
+      <button type="button" className="button main" onClick={close}>See what to work on</button>
     </div>
   );
 }

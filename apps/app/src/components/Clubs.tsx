@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react';
 import {
-  buildClubProfiles, trackManIndices, type Club, type ClubProfile, type ClubYardage, type Shot,
+  buildClubProfiles, NO_CONDITIONS, tourRow, trackManIndices, type Club, type ClubProfile, type ClubYardage, type Shot,
 } from '@swinglab/core';
 import { groupOf } from '../data.js';
-import { capital, clubFor, clubName, sideways } from '../golf.js';
+import { capital, clubFor, clubName, idealsFor, sideways } from '../golf.js';
 import { dayDate, num, plural } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
-import { Chevron } from './bits.js';
+import { Bar, Gauge, Shield } from './game-bits.js';
 import { Face, Pattern, Range, plottable } from './Field.js';
 
 const FLAG = 'swinglab.flag';
 
 /** The bag, lying where it lands, and a flag to ask it questions with. */
 export function Clubs() {
-  const { bag, zone } = useStore();
+  const { bag, zone, ranks } = useStore();
   const { open } = useNav();
   const book = useMemo(() => bag.clubs.flatMap((c) => (c.yardage ? [c.yardage] : [])), [bag]);
   const groups = useMemo(
@@ -38,40 +38,47 @@ export function Clubs() {
         <div className="side">
           {groups.length > 0 && (
             <Range
-              groups={groups} height={Math.round(Math.min(440, window.innerHeight * 0.52))}
+              groups={groups} height={Math.round(Math.min(400, window.innerHeight * 0.46))}
               onClub={(club) => open({ name: 'club', club, sessionId: null })}
               {...(answer ? { flag, onFlag: put } : {})}
             />
           )}
-        </div>
-        <div className="pad">
           {answer && (
-            <section aria-label="Which club?">
-              <div className="ask">
-                <button type="button" className="step" onClick={() => put(flag - 5)} aria-label="5 yards shorter">&minus;</button>
-                <output aria-live="polite">{flag} <small>yards</small></output>
-                <button type="button" className="step" onClick={() => put(flag + 5)} aria-label="5 yards longer">+</button>
+            <section aria-label="Which club?" className="pad" style={{ paddingTop: 14 }}>
+              <div className="panel">
+                <div className="ask">
+                  <button type="button" className="step" onClick={() => put(flag - 5)} aria-label="5 yards shorter">&minus;</button>
+                  <output aria-live="polite">{flag} <small>yards</small></output>
+                  <button type="button" className="step" onClick={() => put(flag + 5)} aria-label="5 yards longer">+</button>
+                </div>
+                <p className="answer" aria-live="polite">{answer}</p>
               </div>
-              <p className="answer" aria-live="polite">{answer}</p>
             </section>
           )}
+        </div>
+        <div className="pad">
           {bag.clubs.length > 0 && (
             <section className="section">
-              <h2>What each one normally carries</h2>
-              <ul className="rows">
-                {bag.clubs.map((c) => (
-                  <li key={c.club}>
-                    <button type="button" className="row" onClick={() => open({ name: 'club', club: c.club, sessionId: null })}>
-                      <span className="grow">
-                        <span className="title">{capital(clubName(c.club))}</span>
-                        <span className="sub">{c.yardage ? aimLine(c.yardage) : `Only ${plural(c.shots.length, 'shot')} so far`}</span>
-                      </span>
-                      {c.yardage && <span className="end">{c.yardage.typical}</span>}
-                      <Chevron />
-                    </button>
-                  </li>
-                ))}
+              <h2>Your bag</h2>
+              <ul className="cards">
+                {bag.clubs.map((c) => {
+                  const rank = ranks.get(c.club)!;
+                  return (
+                    <li key={c.club}>
+                      <button type="button" className="club-card" onClick={() => open({ name: 'club', club: c.club, sessionId: null })}>
+                        <span className="club-card-top">
+                          <span className="title">{capital(clubName(c.club))}</span>
+                          <Shield rank={rank} />
+                        </span>
+                        <span className="big">{c.yardage ? c.yardage.typical : '–'}<small> yds</small></span>
+                        <Bar value={rank.progress} />
+                        <span className="sub">{rank.tier === 'Unranked' ? rank.why : rank.next ? `${rank.tier}, ${Math.round(rank.progress * 100)}% to ${rank.next}` : 'Tour standard'}</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
+              <p className="sub" style={{ marginTop: 10 }}>Rank is how tight and how straight, for that distance.</p>
             </section>
           )}
           {bag.clubs.length === 0 && bag.partial.length === 0 && (
@@ -87,22 +94,22 @@ export function Clubs() {
             </p>
           )}
           {zone.cells.length > 0 && (
-            <section className="section">
+            <section className="section panel">
               <h2>When you aim at a distance</h2>
-              <p>{Math.abs(Math.round(zone.overallBias)) < 2 ? 'You are on the number' : `You usually finish ${plural(Math.abs(Math.round(zone.overallBias)), 'yard')} ${zone.overallBias < 0 ? 'short' : 'long'}`}, over {plural(zone.shots, 'shot')} at set targets.{zone.overallBias <= -4 ? ' Take more club than you think.' : ''}</p>
+              <p style={{ marginBlock: 8 }}>
+                {Math.abs(Math.round(zone.overallBias)) < 2 ? 'You are on the number' : `You usually finish ${plural(Math.abs(Math.round(zone.overallBias)), 'yard')} ${zone.overallBias < 0 ? 'short' : 'long'}`}, over {plural(zone.shots, 'shot')} at set targets.
+                {zone.overallBias <= -4 ? ' Take more club than you think.' : ''}
+              </p>
               <details>
-              <summary>Each distance</summary>
-              <ul className="rows">
-                {zone.cells.map((c) => (
-                  <li key={`${c.club}${c.target}`} className="row">
-                    <span className="grow">
-                      <span className="title">{c.target} yards</span>
-                      <span className="sub">{capital(clubName(c.club))}, {plural(c.shots, 'shot')}</span>
-                    </span>
-                    <span>{Math.round(c.bias) === 0 ? 'on it' : `${Math.abs(Math.round(c.bias))} ${c.bias < 0 ? 'short' : 'long'}`}</span>
-                  </li>
-                ))}
-              </ul>
+                <summary>Each distance</summary>
+                <ul className="rows">
+                  {zone.cells.map((c) => (
+                    <li key={`${c.club}${c.target}`} className="row">
+                      <span className="grow"><span className="title">{c.target} yards</span><span className="sub">{capital(clubName(c.club))}, {plural(c.shots, 'shot')}</span></span>
+                      <span>{Math.round(c.bias) === 0 ? 'on it' : `${Math.abs(Math.round(c.bias))} ${c.bias < 0 ? 'short' : 'long'}`}</span>
+                    </li>
+                  ))}
+                </ul>
               </details>
             </section>
           )}
@@ -115,14 +122,9 @@ export function Clubs() {
 const list = (names: string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-function aimLine(y: ClubYardage): string {
-  const aim = Math.round(Math.abs(y.aimYards));
-  return y.aimSide === 'straight' || aim < 1 ? 'Aim straight' : `Aim ${plural(aim, 'yard')} ${y.aimSide}`;
-}
-
 /** One club: its pattern, any shot in it, and what the numbers were. */
 export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | null }) {
-  const { bag, readOf } = useStore();
+  const { bag, readOf, latest, ranks } = useStore();
   const [picked, setPicked] = useState<string | null>(null);
 
   const source = useMemo((): { shots: Shot[]; profile: ClubProfile | undefined; yardage: ClubYardage | null; note: string } | null => {
@@ -147,11 +149,17 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
   const group = { ...groupOf(club, shots, p, null), focus: false };
   const o = group.outline;
   const tm = trackManIndices(shots);
+  const air = (sessionId ? readOf(sessionId) : latest)?.report.conditions ?? NO_CONDITIONS;
+  const ideals = p && p.shotCount >= 5 ? idealsFor(p, air) : [];
+  const bad = ideals.filter((i) => i.you < i.lo || i.you > i.hi).length;
+  const rank = sessionId === null ? ranks.get(club) : undefined;
+  const pga = tourRow(club, 'pga');
+  const lpga = tourRow(club, 'lpga');
 
   return (
     <div className="split">
       <div className="side">
-        <Pattern group={group} picked={picked} onPick={setPicked} height={400} />
+        <Pattern group={group} picked={picked} onPick={setPicked} height={380} />
         <div className="pad" style={{ minHeight: 84, paddingTop: 12 }} aria-live="polite">
           {shot ? (
             <p>
@@ -167,9 +175,15 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
         </div>
       </div>
       <div className="pad">
-        <p className="muted">{source.note}</p>
+        <div className="row" style={{ paddingTop: 4 }}>
+          {rank && <Shield rank={rank} size={46} />}
+          <span className="grow">
+            {rank && <span className="title">{rank.tier}{rank.next && rank.tier !== 'Unranked' ? `, ${Math.round(rank.progress * 100)}% to ${rank.next}` : ''}</span>}
+            <span className="sub">{source.note}</span>
+          </span>
+        </div>
         {y && (
-          <section className="section" style={{ marginTop: 14 }}>
+          <section className="panel" style={{ marginTop: 6 }}>
             <dl className="facts">
               <Fact label="Normally" value={y.typical} unit="yds" />
               <Fact label="8 in 10 beat" value={y.plays} unit="yds" />
@@ -183,6 +197,46 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
             </p>
           </section>
         )}
+        {ideals.length > 0 && (
+          <section className="section">
+            <h2>You against the ideal</h2>
+            <p className="muted">
+              {bad === 0 ? 'Every number is where it should be.' : `${capital(plural(bad, 'number'))} outside the ideal, worst first.`}
+              {Number.isFinite(p!.clubSpeed.median) && (pga || lpga) ? ` Set for your ${Math.round(p!.clubSpeed.median)} mph swing.` : ''}
+            </p>
+            <div className="panel" style={{ paddingBlock: 4 }}>
+              {ideals.slice(0, 4).map((i) => <Gauge {...i} key={i.key} />)}
+              {ideals.length > 4 && (
+                <details>
+                  <summary>{plural(ideals.length - 4, 'more number')}</summary>
+                  {ideals.slice(4).map((i) => <Gauge {...i} key={i.key} />)}
+                </details>
+              )}
+            </div>
+          </section>
+        )}
+        {(pga || lpga) && p && (
+          <section className="section">
+            <details>
+              <summary>You next to the tours</summary>
+              <div className="table-wrap" role="region" aria-label="You next to the tours" tabIndex={0}>
+                <table>
+                  <thead><tr><th>Average</th><th>You</th><th>PGA</th><th>LPGA</th></tr></thead>
+                  <tbody>
+                    {([
+                      ['Club speed', p.clubSpeed.median, 'clubSpeed', 0], ['Smash', p.smashFactor.median, 'smashFactor', 2],
+                      ['Attack', p.attackAngle.median, 'attackAngle', 1], ['Launch', p.launchAngle.median, 'launchAngle', 1],
+                      ['Spin', p.spinRate.median, 'spinRate', 0], ['Carry', p.carry.median, 'carry', 0],
+                    ] as const).map(([name, you, key, dp]) => (
+                      <tr key={key}><td>{name}</td><td>{num(you, dp)}</td><td>{pga ? num(pga[key], dp) : '–'}</td><td>{lpga ? num(lpga[key], dp) : '–'}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="sub" style={{ marginTop: 10 }}>TrackMan tour averages, 2023 season, released May 2024. Your ideals above are these moved to your swing speed{club === 'Dr' ? ', except launch and spin, which come from its driver optimizer' : ''}.</p>
+            </details>
+          </section>
+        )}
         <section className="section">
           <h2>Where you strike it</h2>
           {shots.filter((s) => s.impactOffset !== null).length >= 3
@@ -192,7 +246,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
         {p && (
           <section className="section">
             <h2>Typical numbers</h2>
-            <dl className="facts" style={{ marginTop: 10 }}>
+            <dl className="facts panel">
               <Fact label="Club speed" value={p.clubSpeed.median} dp={1} unit="mph" />
               <Fact label="Ball speed" value={p.ballSpeed.median} dp={1} unit="mph" />
               <Fact label="Smash" value={p.smashFactor.median} dp={2} />

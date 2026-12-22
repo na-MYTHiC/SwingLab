@@ -80,7 +80,7 @@ describe('practice targets', () => {
   it('separates moving the right way from actually hitting the mark', () => {
     const target = targetFrom('carrySpread', '7i', 20, 7.9);
     // Better than the 20 it was set from, still short of the target.
-    const [result] = evaluateTargets([target], session(shots(spread(12.8))));
+    const [result] = evaluateTargets([target], session(shots(spread(17.5))));
     expect(result!.met).toBe(false);
     expect(result!.improved).toBe(true);
     expect(result!.verdict).toMatch(/right way/);

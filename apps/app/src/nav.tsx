@@ -22,7 +22,8 @@ export type Page =
   | { name: 'club'; club: Club; sessionId: string | null }
   | { name: 'session'; id: string }
   | { name: 'settings' }
-  | { name: 'milestones' };
+  /** What a new session earned. */
+  | { name: 'results'; id: string };
 
 interface Nav {
   tab: Tab;

@@ -1,4 +1,4 @@
-import { mad, median, pluck, summarise } from '../stats/robust.js';
+import { spread as measureSpread, median, pluck, summarise } from '../stats/robust.js';
 import { representative } from '../stats/outliers.js';
 import type { Shot } from '../schema.js';
 import { confidenceFor, round, type Finding } from './types.js';
@@ -151,7 +151,7 @@ export function weakDistanceFindings(shots: Shot[]): Finding[] {
    */
   const values = rated.map((r) => r.value);
   const middle = median(values);
-  const spread = mad(values, middle);
+  const spread = measureSpread(values, middle);
 
   /*
    * The floor matters as much as the multiple. MAD is exactly zero whenever

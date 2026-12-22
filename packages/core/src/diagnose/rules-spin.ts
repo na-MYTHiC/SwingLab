@@ -29,7 +29,9 @@ export const spinWindowRule: Rule = {
      * tour figure to the player's measured speed asks the only question worth
      * asking: is your spin what *your* swing should produce?
      */
-    const optimal = personalOptimals(profile.club, profile.clubSpeed.median)
+    const optimal = personalOptimals(
+      profile.club, profile.clubSpeed.median, 'pga', profile.attackAngle.median,
+    )
       ?.windows.find((w) => w.metric === 'spinRate');
     const fallback = SPIN_WINDOW[profile.club];
     if (!optimal && !fallback) return [];

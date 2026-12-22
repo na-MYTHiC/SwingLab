@@ -25,6 +25,8 @@ export * from './stats/trends.js';
 export * from './benchmarks/conditions.js';
 export * from './benchmarks/tour.js';
 export * from './benchmarks/personal.js';
+export { driverOptimal, DRIVER_ATTACK_TARGET } from './benchmarks/driver.js';
+export { handicapFromPattern, greenHoldRate } from './benchmarks/skill.js';
 export * from './analysis/index.js';
 export * from './scoring/index.js';
 
@@ -45,12 +47,15 @@ export {
   type PracticeDuration,
 } from './practice/prescribe.js';
 
+export { challengeFor, scoreChallenge, type Challenge } from './practice/challenge.js';
+export { strokesCost, usesPerRound } from './diagnose/cost.js';
 export { impactOf, rankByImpact, type Impact, type FixSpeed } from './diagnose/impact.js';
 export { prioritise, CAUSAL_LINKS, type Prioritised, type CausalLink } from './diagnose/causes.js';
 export {
   findingKey,
   estimateStrokesAvailable,
   diagnoseSession,
+  buildOptimals,
   diagnoseShots,
   buildPracticePlan,
   type SessionReport,

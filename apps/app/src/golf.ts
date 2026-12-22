@@ -6,7 +6,7 @@
  * one place. If a number is missing the engine's own title is used instead: a
  * plain sentence beats a clever one with a hole in it.
  */
-import type { Club, ClubYardage, Finding } from '@swinglab/core';
+import { buildOptimals, type Club, type ClubProfile, type ClubYardage, type Conditions, type Finding } from '@swinglab/core';
 
 /** `y` is the POOLED yardage entry for finding.club (the Clubs tab number), or null. */
 export interface Headline { say: string; topic: string; meanwhile: string }
@@ -243,4 +243,49 @@ export function blockTitle(b: { id: string; title: string; club: Club | null; ta
     ['mishit-', `Cut out the bad ${c} shots`],
   ];
   return says.find(([k]) => kind.startsWith(k))?.[1] ?? plain(b.title);
+}
+
+/** One number against its ideal, ready to draw. */
+export interface Ideal { key: string; label: string; you: number; lo: number; hi: number; unit: string; dp: number; note?: string | undefined; /** Smaller is always better. */ spread?: boolean }
+
+/** A single-figure player's spread, as a share of the carry. */
+const GOOD_SPREAD = 0.05;
+
+/**
+ * Every number worth comparing for one club, worst first.
+ *
+ * Launch, spin, smash and attack come from TrackMan's tour averages moved to
+ * this player's club speed, or its optimiser for a driver. Face and path have no
+ * tour table: square is square at any speed.
+ */
+export function idealsFor(p: ClubProfile, conditions: Conditions): Ideal[] {
+  const out: Ideal[] = [];
+  const add = (i: Ideal) => { if (Number.isFinite(i.you) && Number.isFinite(i.lo) && Number.isFinite(i.hi)) out.push(i); };
+  const from = buildOptimals(p, null, conditions);
+  const dp: Record<string, number> = { attackAngle: 1, launchAngle: 1, spinRate: 0, smashFactor: 2 };
+  const names: Record<string, string> = { attackAngle: 'Attack angle', launchAngle: 'Launch', spinRate: 'Spin', smashFactor: 'Smash factor' };
+  for (const c of from?.comparisons ?? []) {
+    if (!(c.window.metric in dp)) continue;
+    add({ key: c.window.metric, label: names[c.window.metric]!, you: c.actual, lo: c.window.min, hi: c.window.max, unit: c.window.unit, dp: dp[c.window.metric]! });
+  }
+  add({ key: 'faceToPath', label: 'Face to path', you: p.faceToPath.median, lo: -2, hi: 2, unit: '°', dp: 1, note: p.faceToPath.median > 2 ? 'Open, so it fades.' : p.faceToPath.median < -2 ? 'Closed, so it draws.' : undefined });
+  add({ key: 'clubPath', label: 'Club path', you: p.clubPath.median, lo: -3, hi: 3, unit: '°', dp: 1, note: p.clubPath.median < -3 ? 'From out to in.' : p.clubPath.median > 3 ? 'From in to out.' : undefined });
+  if (p.distinctTargets <= 1 && Number.isFinite(p.carry.median)) {
+    add({ key: 'carrySpread', label: 'Distance spread, give or take', you: p.carry.mad, lo: 0, hi: Math.max(3, p.carry.median * GOOD_SPREAD), unit: 'yds', dp: 0, spread: true });
+  }
+  add({ key: 'sideSpread', label: 'Side spread, give or take', you: p.side.mad, lo: 0, hi: Math.max(3, p.carry.median * GOOD_SPREAD), unit: 'yds', dp: 0, spread: true });
+  add({ key: 'impact', label: 'Strike, toe or heel', you: p.impactOffset.median, lo: -6, hi: 6, unit: 'mm', dp: 0, note: p.impactOffset.median > 6 ? 'Toward the toe.' : p.impactOffset.median < -6 ? 'Toward the heel.' : undefined });
+  const off = (i: Ideal) => Math.max(0, i.lo - i.you, i.you - i.hi) / (i.hi - i.lo || 1);
+  return out.sort((a, b) => off(b) - off(a));
+}
+
+const GAUGE: [RegExp, string][] = [
+  [/^carry-|^high-mishit/, 'carrySpread'], [/^dispersion|^face-incons/, 'sideSpread'], [/^face-/, 'faceToPath'], [/^path-/, 'clubPath'],
+  [/^strike-(toe|heel)/, 'impact'], [/^low-smash|^below-tour|^strike-/, 'smashFactor'], [/aoa$/, 'attackAngle'],
+  [/^spin/, 'spinRate'], [/^launch|^dynamic/, 'launchAngle'],
+];
+/** The one comparison that shows this problem best. */
+export function idealFor(f: Finding, ideals: Ideal[]): Ideal | null {
+  const key = GAUGE.find(([re]) => re.test(f.id))?.[1];
+  return ideals.find((i) => i.key === key) ?? null;
 }

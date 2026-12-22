@@ -1,5 +1,6 @@
 import type { Club } from '../schema.js';
 import { tourBallSpeed, tourRow, type TourRow, type TourSet } from './tour.js';
+import { DRIVER_ATTACK_TARGET, driverOptimal } from './driver.js';
 
 /**
  * Personal optimal numbers, interpolated between the two tours by swing speed.
@@ -100,6 +101,8 @@ export function personalOptimals(
   club: Club,
   clubSpeed: number,
   _set: TourSet = 'pga',
+  /** The player's own attack angle; a driver's ideal launch and spin hang on it. */
+  attackAngle?: number,
 ): PersonalOptimals | null {
   if (!Number.isFinite(clubSpeed) || clubSpeed <= 0) return null;
   const { slow, fast } = anchorsFor(club);
@@ -139,11 +142,7 @@ export function personalOptimals(
   const tShape = isDriver ? Math.max(0, Math.min(1, t)) : tSafe;
   const row: TourRow = {
     clubSpeed,
-    // On a driver, hitting up is the optimiser's answer at every speed, so the
-    // target never sits below +1°; the window still reaches +5°.
-    attackAngle: isDriver
-      ? Math.max(1, blend(slow.row, fast.row, 'attackAngle', tShape))
-      : blend(slow.row, fast.row, 'attackAngle', tShape),
+    attackAngle: blend(slow.row, fast.row, 'attackAngle', tShape),
     // Smash plateaus: a ratio does not keep rising because the line was extended.
     smashFactor: blend(slow.row, fast.row, 'smashFactor', Math.max(0, Math.min(1, t))),
     launchAngle: blend(slow.row, fast.row, 'launchAngle', tShape),
@@ -177,7 +176,7 @@ export function personalOptimals(
   return build(
     club, clubSpeed, row, magnitudeScale,
     inside ? 'between-tours' : 'extrapolated',
-    slow.speed, fast.speed,
+    slow.speed, fast.speed, attackAngle,
   );
 }
 
@@ -189,6 +188,7 @@ function build(
   basis: OptimalBasis,
   slowSpeed: number,
   fastSpeed: number,
+  attackAngle?: number,
 ): PersonalOptimals {
   // An extrapolated target deserves a wider band than an interpolated one.
   const slack = basis === 'extrapolated' ? 1.5 : 1;
@@ -198,33 +198,28 @@ function build(
       : `Your speed is outside both tour averages (${slowSpeed}-${fastSpeed} mph), so this extends the trend rather than reading it off. Treat it as a direction.`;
 
   const driver = club === 'Dr';
-  /*
-   * The driver is the one club where "what the tour does" is not the target.
-   * TrackMan's own optimiser puts a 94 mph swing at about 13.6° launch and
-   * 2,770 rpm, and a 120 mph swing hitting up 5° at 12.6° and 2,340 rpm — so
-   * spin sits in a band near 2,400-2,700 across speeds rather than shrinking
-   * with them, and attack angle up to about +5° is rewarded, not penalised.
-   * Scaling the tour rows (which hit down slightly) gave an 80 mph player a
-   * 2,090 rpm target and a 120 mph player a downward-attack one.
-   */
-  const rawSpin = row.spinRate * scale;
-  const spin = driver ? Math.min(2700, Math.max(2400, rawSpin)) : rawSpin;
+  // A driver is judged against TrackMan's optimiser for this speed and this
+  // attack angle, not against what the tours do at theirs. See driver.ts.
+  const ideal = driver ? driverOptimal(clubSpeed, Number.isFinite(attackAngle) ? attackAngle! : 0) : null;
+  const spin = ideal ? ideal.spin : row.spinRate * scale;
+  const launch = ideal ? ideal.launch : row.launchAngle;
   // Outside the anchors carry arrives already extended along its own line.
-  const carry = basis === 'extrapolated' && slowSpeed !== fastSpeed ? row.carry : row.carry * scale;
+  const carry = ideal ? ideal.carry
+    : basis === 'extrapolated' && slowSpeed !== fastSpeed ? row.carry : row.carry * scale;
   const ballSpeed = clubSpeed * row.smashFactor;
 
   const windows: OptimalWindow[] = [
     {
       metric: 'attackAngle',
       label: 'Attack angle',
-      target: row.attackAngle,
-      min: row.attackAngle - 1.5 * slack,
-      max: driver ? Math.max(row.attackAngle + 1.5 * slack, 5) : row.attackAngle + 1.5 * slack,
+      target: driver ? DRIVER_ATTACK_TARGET : row.attackAngle,
+      min: driver ? 0 : row.attackAngle - 1.5 * slack,
+      max: driver ? 5 : row.attackAngle + 1.5 * slack,
       unit: '°',
       basis,
       why:
         club === 'Dr'
-          ? `Slower swings should hit further up on a driver — tour men average -0.9° and tour women +2.8°, because hitting up buys carry you cannot buy with speed. ${anchorNote}`
+          ? 'Rising at impact launches it higher with less spin. About 2 yards of carry for every degree.'
           : `Both tours strike down on this club, and the slower one does so less steeply. ${anchorNote}`,
     },
     {
@@ -240,10 +235,9 @@ function build(
     {
       metric: 'launchAngle',
       label: 'Launch angle',
-      target: row.launchAngle,
-      min: row.launchAngle - 2 * slack,
-      // Hitting up on a driver launches it higher at the same speed, so the top of the window is wider.
-      max: row.launchAngle + (driver ? 4 : 2) * slack,
+      target: launch,
+      min: launch - 2 * (driver ? 1 : slack),
+      max: launch + 2 * (driver ? 1 : slack),
       unit: '°',
       basis,
       why: `Slower swings need a higher launch to hold the same flight — the two tours differ by over two degrees with a 7-iron. ${anchorNote}`,

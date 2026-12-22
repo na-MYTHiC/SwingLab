@@ -11,15 +11,15 @@ import { LastTime, Today } from './components/Today.js';
 import { PlanPage, RunPage } from './components/Practice.js';
 import { ClubPage, Clubs } from './components/Clubs.js';
 import { SessionPage, Sessions, Settings } from './components/Sessions.js';
-import { Milestones, ProgressTab } from './components/Progress.js';
-import { Range } from './components/Field.js';
+import { ProgressTab, Results } from './components/Progress.js';
+import { Scene } from './components/Scene.js';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   // A flag, a club, a stack of cards, a rising line.
   { id: 'today', label: 'Today', icon: 'M7 21V4l11 4-11 4M4 21h9' },
   { id: 'clubs', label: 'Clubs', icon: 'M17 3L9.5 16.5M9.5 16.5c-2.8-.9-5.2.2-5.5 2.4-.1 1.1.7 2.1 2 2.1h3.6c1.6 0 2.4-1.7 1.7-3z' },
   { id: 'sessions', label: 'Sessions', icon: 'M5 9h14v11H5zM7 5.5h10M9 2.5h6' },
-  { id: 'progress', label: 'Progress', icon: 'M4 18l5.5-6 4 3.5L20 7M15 7h5v5' },
+  { id: 'progress', label: 'Your game', icon: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5.500H4.500c0 3 1.500 4.500 3.800 4.800M16 5.500h3.500c0 3-1.500 4.500-3.800 4.800M12 13v4M8 20.500h8M9.500 20.500c0-2 1-3.500 2.500-3.500s2.500 1.500 2.500 3.500' },
 ];
 
 export default function App() {
@@ -69,7 +69,7 @@ function Shell() {
         {empty ? <Welcome /> : (
           <>
             <main className="shell" id="main">
-              {error && tab !== 'sessions' && <div className="pad view" style={{ paddingBottom: 0 }}><p className="note error" role="alert">{error}</p></div>}
+              {error && tab !== 'sessions' && tab !== 'today' && <div className="pad view" style={{ paddingBottom: 0 }}><p className="note error" role="alert">{error}</p></div>}
               {tab === 'today' && <Today />}
               {tab === 'clubs' && <Clubs />}
               {tab === 'sessions' && <Sessions />}
@@ -115,8 +115,8 @@ function PageView({ page, top }: { page: Page; top: boolean }) {
       return <Overlay top={top} title={dayDate(readOf(page.id)?.session.startedAt ?? null)}><SessionPage id={page.id} /></Overlay>;
     case 'settings':
       return <Overlay top={top} title="Settings"><Settings /></Overlay>;
-    case 'milestones':
-      return <Overlay top={top} title="Milestones"><Milestones /></Overlay>;
+    case 'results':
+      return <Overlay top={top} title="Session results" full bare><Results id={page.id} /></Overlay>;
   }
 }
 
@@ -130,16 +130,18 @@ function Welcome() {
     });
     const first = newestFirst(all)[0];
     if (!first) return [];
-    return sessionGroups(read(first.session, [first.session])).map((g) => ({ ...g, focus: g.club === 'Dr' }));
+    return sessionGroups(read(first.session, [first.session])).map((g) => ({ shots: g.shots, hot: g.club === 'Dr' }));
   }, []);
   return (
     <main className="welcome">
-      <div className="split view" style={{ paddingBottom: 0, width: '100%' }}>
-        <div className="side"><Range groups={groups} height={Math.min(420, window.innerHeight * 0.46)} onClub={() => {}} /></div>
-        <div className="pad">
+      <div className="view" style={{ paddingBottom: 0, width: '100%' }}>
+        <div className="side hero">
+          <Scene groups={groups} target={233} height={Math.round(Math.min(520, window.innerHeight * 0.6))} label="Shots flying out over a driving range" />
+        </div>
+        <div className="pad hero-words">
           <section className="lead">
-            <h1>See where your clubs really land, and what to work on next.</h1>
-            <p>Add a session you exported from TrackMan. It is free, and your shots never leave this device.</p>
+            <h1>Level up your golf from the simulator.</h1>
+            <p>Add a TrackMan session. See what costs you the most shots, practice exactly that, and rank up every club in your bag. Free, and your shots never leave this device.</p>
             {error && <p className="note error" role="alert">{error}</p>}
             <AddFiles className="button main">Add a TrackMan session</AddFiles>
             <button type="button" className="link" onClick={loadSample}>Look around with sample sessions</button>

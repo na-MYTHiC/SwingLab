@@ -1,4 +1,6 @@
 import type { Finding } from './types.js';
+import type { ClubProfile } from '../stats/dispersion.js';
+import { strokesCost } from './cost.js';
 
 /**
  * How much is this fault actually costing, and how fast can it be fixed?
@@ -60,6 +62,13 @@ const SPEED_MULTIPLIER: Record<FixSpeed, number> = {
   weeks: 1.0,
   months: 0.7,
 };
+
+/**
+ * Among measured costs, speed only settles near-ties. Half as much again for a
+ * quick fix put a small easy fault above a large slow one, and what a player
+ * asked for is the most damaging first.
+ */
+const TIE_BREAK: Record<FixSpeed, number> = { immediate: 1.1, weeks: 1.0, months: 0.95 };
 
 /** Roughly how many Combine points equate to one stroke on the course. */
 const POINTS_PER_STROKE = 10;
@@ -158,15 +167,19 @@ function magnitudeMultiplier(finding: Finding): number {
   return Math.min(1.8, Math.max(0.7, 0.75 + notches * 0.35));
 }
 
-export function impactOf(finding: Finding): Impact {
+export function impactOf(finding: Finding, profiles: ClubProfile[] = []): Impact {
   const model = MODELS[finding.id] ?? DEFAULT_MODEL;
   const magnitude = magnitudeMultiplier(finding);
 
-  const courseStrokes = model.courseStrokes * magnitude;
+  // Played out from the player's own pattern where it can be; the table is for
+  // the few faults that are not about a pattern, and for callers without one.
+  const courseStrokes = strokesCost(finding, profiles) ?? model.courseStrokes * magnitude * (profiles.length > 0 ? 0.6 : 1);
   const simPoints = model.simPoints * magnitude;
 
-  const combined = courseStrokes + simPoints / POINTS_PER_STROKE;
-  const score = combined * SPEED_MULTIPLIER[model.speed] * CONFIDENCE_WEIGHT[finding.confidence];
+  // With a measured cost, the cost decides. Combine points would let a wedge
+  // habit outrank a driver problem because of how one test is scored.
+  const combined = profiles.length > 0 ? courseStrokes : courseStrokes + simPoints / POINTS_PER_STROKE;
+  const score = combined * (profiles.length > 0 ? TIE_BREAK : SPEED_MULTIPLIER)[model.speed] * CONFIDENCE_WEIGHT[finding.confidence];
 
   return {
     courseStrokes,

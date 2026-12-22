@@ -21,12 +21,11 @@ describe('targets interpolate between the two tours', () => {
     expect(mid).toBeGreaterThan(16.1); // PGA at 92 mph
   });
 
-  it('tells a slower swing to hit UP more on the driver', () => {
-    // The relation the two tables actually show: tour men average -0.9° and
-    // tour women +2.8°. Hitting up is how you buy carry without speed, so a
-    // slower player's target must be the more positive one.
-    expect(target('Dr', 95, 'attackAngle')).toBeGreaterThan(target('Dr', 115, 'attackAngle'));
+  it('tells every driver to rise through impact, whatever the tour does at its speed', () => {
+    expect(target('Dr', 85, 'attackAngle')).toBe(2.5);
+    expect(target('Dr', 115, 'attackAngle')).toBe(2.5);
   });
+
 
   it('tells a slower swing to launch the ball higher', () => {
     expect(target('7i', 78, 'launchAngle')).toBeGreaterThan(target('7i', 92, 'launchAngle'));

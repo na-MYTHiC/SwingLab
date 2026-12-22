@@ -149,7 +149,7 @@ const STROKES_CEILING = 6;
  * Built for the most-hit club only. A page of targets for a club hit three
  * times is noise, and the comparison is only as good as the median behind it.
  */
-function buildOptimals(
+export function buildOptimals(
   profile: ClubProfile | null,
   baseline: PlayerBaseline | null,
   conditions: Conditions,
@@ -171,7 +171,7 @@ function buildOptimals(
    */
   const base = baselineFor(baseline, profile.club);
   const speed = base && base.sessions >= 2 ? base.clubSpeed : profile.clubSpeed.median;
-  const optimals = personalOptimals(profile.club, speed);
+  const optimals = personalOptimals(profile.club, speed, 'pga', profile.attackAngle.median);
   if (!optimals) return null;
 
   /*
@@ -455,7 +455,7 @@ export function diagnoseSession(
     ? findings.filter((f) => f.confidence !== 'low' || f.severity === 'major')
     : findings;
 
-  const calibrated = calibrateStrokes(prioritise(visible));
+  const calibrated = calibrateStrokes(prioritise(visible, profiles));
   const priorities = calibrated.priorities;
   const ranked = priorities.map((p) => p.finding);
   const impacts = new Map<string, Impact>();

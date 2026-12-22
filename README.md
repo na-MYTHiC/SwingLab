@@ -162,7 +162,7 @@ ingest adapters      TrackMan CSV │ stroke file │ (screenshot) │ (partner 
         ↓
 canonical shot schema        packages/core/src/schema.ts
         ↓
-outlier + robust stats       medians and MAD, never means
+outlier + robust stats       medians and a biweight spread, never plain means
         ↓
 deterministic rule engine    packages/core/src/diagnose/
         ↓

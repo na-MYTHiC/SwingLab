@@ -1,153 +1,159 @@
-import type { Finding } from '@swinglab/core';
-import { buttonFor, capital, headlineFor } from '../golf.js';
+import type { Finding, TargetResult } from '@swinglab/core';
+import { buttonFor, capital, headlineFor, idealFor, idealsFor, plain } from '../golf.js';
 import { groupOf, sessionGroups } from '../data.js';
 import { dayDate, plural } from '../format.js';
 import { useNav } from '../nav.js';
 import { activeRun } from '../runState.js';
 import { useStore } from '../store.js';
-import { AddFiles, Chevron } from './bits.js';
-import { Face, Pattern, Range, StrikeThumb, Thumb, type Group } from './Field.js';
+import { AddFiles, Chevron, Verdict } from './bits.js';
+import { Face, Pattern } from './Field.js';
+import { Bar, Gauge, LevelStrip, QuestList } from './game-bits.js';
+import { Scene } from './Scene.js';
 
-const ABOUT_STRIKE = /^(strike-|low-smash|below-tour)/;
-/** Problems you can see in where the ball lands. */
-const ABOUT_LANDING = /^(carry-|dispersion|high-mishit|target-|weak-)/;
+const ABOUT_STRIKE = /^strike-/;
 
-/**
- * One problem, one picture of it, one thing to press.
- *
- * Three tabs used to share this job and each opened with a different "first".
- */
+/** Strokes in words that do not pretend to more than they know. */
+export const costs = (strokes: number): string =>
+  (strokes < 0.15 ? 'Costs you very little' : strokes < 0.75 ? 'Costs about half a shot a round'
+    : strokes < 1.25 ? 'Costs about a shot a round' : `Costs about ${Math.round(strokes * 2) / 2} shots a round`);
+
 export function Today() {
-  const { latest, focus, options, setFocus, bag, last } = useStore();
-  const { open } = useNav();
+  const { latest, focus, options, setFocus, bag, last, career, quests, test, error } = useStore();
+  const { open, go } = useNav();
   if (!latest) return null;
   const { session, report } = latest;
   const groups = sessionGroups(latest);
   const yardage = (f: Finding) => bag.clubs.find((c) => c.club === f.club)?.yardage ?? null;
+  const strokes = (f: Finding) => report.priorities.find((p) => p.finding === f)?.impact.courseStrokes ?? 0;
   const headline = focus ? headlineFor(focus, yardage(focus)) : null;
+  const profile = report.profiles.find((p) => p.club === focus?.club);
+  const ideal = focus && profile ? idealFor(focus, idealsFor(profile, report.conditions)) : null;
 
-  // Two others at most, and never the same job under another name.
+  // Everything else, dearest first, and never the same job under another name.
   const topics = new Set(headline ? [headline.topic] : []);
-  const others: { f: Finding; topic: string; say: string }[] = [];
+  const others: { f: Finding; topic: string; say: string; cost: number }[] = [];
   for (const f of options) {
-    if (f === focus || others.length === 2) continue;
+    if (f === focus || others.length === 4) continue;
     const h = headlineFor(f, yardage(f));
     if (topics.has(h.topic)) continue;
     topics.add(h.topic);
-    others.push({ f, topic: h.topic, say: h.say });
+    others.push({ f, topic: h.topic, say: h.say, cost: strokes(f) });
   }
+  others.sort((a, b) => b.cost - a.cost);
+  const top = Math.max(0.01, focus ? strokes(focus) : 0, ...others.map((o) => o.cost));
+  const biggest = !!focus && options.every((f) => strokes(f) <= strokes(focus));
 
   const mine = groups.find((g) => g.club === focus?.club);
-  const height = Math.round(Math.min(380, Math.max(190, window.innerHeight * (window.innerHeight < 720 ? 0.32 : 0.42))));
+  const height = Math.round(Math.min(430, Math.max(300, window.innerHeight * 0.5)));
   const under = activeRun();
   const hits = last?.results.filter((r) => r.met).length ?? 0;
+  const face = focus && mine && ABOUT_STRIKE.test(focus.id) && mine.shots.filter((s) => s.impactOffset !== null).length >= 3;
+  const main = mine ?? [...groups].sort((a, b) => b.shots.length - a.shots.length)[0];
 
   return (
     <div className="view">
-      <header className="top pad">
-        <p>{dayDate(session.startedAt)}, {plural(report.shotCount, 'shot')}</p>
-        <AddFiles className="link">Add session</AddFiles>
-      </header>
-      <div className="split">
-        <div className="side">
-          <Picture focus={focus} mine={mine} groups={groups} height={height} />
+      <div className="hero">
+        <div className="hero-top pad"><LevelStrip career={career} onClick={() => go('progress')} /></div>
+        {face
+          ? <Face shots={mine!.shots} club={mine!.club} />
+          : (
+            <Scene
+              height={height} target={Math.round(main?.plays ?? longest(session.shots))}
+              groups={groups.length ? groups.map((g) => ({ shots: g.shots, hot: g === main })) : [{ shots: session.shots, hot: true }]}
+              label={mine ? `Your ${plural(mine.shots.length, 'shot')} in flight, seen from behind the tee` : 'Your shots in flight, seen from behind the tee'}
+            />
+          )}
+      </div>
+
+      <div className="pad hero-words lead">
+        <div>
+          {focus && <span className="cost">{biggest ? 'Biggest leak. ' : ''}{costs(strokes(focus))}</span>}
+          <h1 className={headline && headline.say.length > 60 ? 'long' : undefined}>
+            {headline?.say ?? (report.profiles.length === 0 ? 'No clubs could be read from this session.' : 'Nothing stands out as a problem.')}
+          </h1>
         </div>
-        <div className="pad">
-          {headline ? (
-            <section className="lead">
-              <h1 className={headline.say.length > 60 ? 'long' : undefined}>{headline.say}</h1>
-              {focus?.confidence === 'low' && <p className="muted">An early sign. More shots would settle it.</p>}
-              {headline.meanwhile && <p>{headline.meanwhile}</p>}
-              <button type="button" className="button main" onClick={() => open({ name: 'plan' })}>
-                {under?.topic === headline.topic ? `Carry on with ${under.topic}` : buttonFor(headline)}
-              </button>
-              {under && under.topic !== headline.topic && (
-                <button type="button" className="button" style={{ marginTop: 0 }} onClick={() => open({ name: 'run', resume: true })}>
-                  Carry on with {under.topic}
-                </button>
+        {focus?.confidence === 'low' && <p className="muted">An early sign. More shots would settle it.</p>}
+        <p>
+          {headline ? headline.meanwhile
+            : report.profiles.length === 0
+              ? 'TrackMan did not record which club you were hitting. Pick the club on the bay screen next time.'
+              : 'Either it went well or there were too few shots with one club to tell. Hit ten or more with each club next time.'}
+        </p>
+        <button type="button" className="button main" onClick={() => open({ name: 'plan' })}>
+          {headline ? (under?.topic === headline.topic ? `Carry on with ${under.topic}` : buttonFor(headline)) : 'Record a set to compare'}
+        </button>
+        {under && under.topic !== headline?.topic && (
+          <button type="button" className="button" onClick={() => open({ name: 'run', resume: true })}>Carry on with {under.topic}</button>
+        )}
+        {error && <p className="note error" role="alert">{error}</p>}
+      </div>
+
+      <div className="pad">
+        <div className="two section">
+          {(ideal || test) && (
+            <section className="panel">
+              <h2>What good looks like</h2>
+              {ideal && <Gauge {...ideal} />}
+              {test && test.today !== null && (
+                <p style={{ marginTop: 6 }}>
+                  In the {test.name}, last session scores <strong>{test.today} out of 10</strong>. {test.counts}.
+                </p>
               )}
             </section>
-          ) : (
-            <section className="lead">
-              <h1>{report.profiles.length === 0 ? 'No clubs could be read from this session.' : 'Nothing stands out as a problem.'}</h1>
-              <p>
-                {report.profiles.length === 0
-                  ? 'TrackMan did not record which club you were hitting. Pick the club on the bay screen next time.'
-                  : 'Either it went well or there were too few shots with one club to tell. Hit ten or more with each club next time.'}
-              </p>
-              <button type="button" className="button main" onClick={() => open({ name: 'plan' })}>Record a set to compare</button>
-            </section>
           )}
-
-          {last && (
-            <section className="section">
-              <button type="button" className="row" onClick={() => open({ name: 'last-time' })}>
-                <span className="grow">
-                  <span className="title">
-                    {hits === last.results.length ? 'You hit every target from last time' : `You hit ${hits} of ${last.results.length} targets from last time`}
-                  </span>
-                  <span className="sub">Set on {dayDate(last.since)}</span>
-                </span>
-                <Chevron />
-              </button>
-            </section>
-          )}
-
-          {others.length > 0 && (
-            <section className="section">
-              <h2>Or work on something else</h2>
-              <ul className="rows">
-                {others.map(({ f, topic, say }) => {
-                  const g = groups.find((x) => x.club === f.club);
-                  return (
-                    <li key={`${f.id}${f.club}`}>
-                      <button type="button" className="row" onClick={() => setFocus(f)}>
-                        {g && ABOUT_STRIKE.test(f.id) ? <StrikeThumb shots={g.shots} /> : <Thumb groups={g ? [g] : groups} />}
-                        <span className="grow">
-                          <span className="title">{capital(topic)}</span>
-                          <span className="sub">{say}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+          <section className="panel panel-gap">
+            <h2 style={{ marginBottom: 14 }}>Goals</h2>
+            <QuestList quests={quests} />
+          </section>
         </div>
+
+        {others.length > 0 && (
+          <section className="section">
+            <h2>What else is costing you</h2>
+            <ul className="rows panel" style={{ paddingBlock: 6 }}>
+              {others.map(({ f, topic, say, cost }) => (
+                <li key={`${f.id}${f.club}`}>
+                  <button type="button" className="leak" onClick={() => setFocus(f)}>
+                    <span className="title">{capital(topic)}</span>
+                    <span className="amount">{cost < 0.1 ? 'under 0.1' : cost.toFixed(1)}<span className="sr-only"> shots a round</span></span>
+                    <Bar value={cost / top} />
+                    <span className="sub">{say}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="sub" style={{ marginTop: 10 }}>Shots a round, estimated from your own pattern. Tap one to work on it instead.</p>
+          </section>
+        )}
+
+        {last && (
+          <section className="section panel" style={{ paddingBlock: 6 }}>
+            <button type="button" className="row" onClick={() => open({ name: 'last-time' })}>
+              <span className="grow">
+                <span className="title">{hits === last.results.length ? 'You hit every target from last time' : `You hit ${hits} of ${last.results.length} targets from last time`}</span>
+                <span className="sub">Set on {dayDate(last.since)}</span>
+              </span>
+              <Chevron />
+            </button>
+          </section>
+        )}
+        <section className="section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <p className="muted">{dayDate(session.startedAt)}, {plural(report.shotCount, 'shot')}</p>
+          <AddFiles className="button">Add session</AddFiles>
+        </section>
       </div>
     </div>
   );
 }
 
-function Picture({ focus, mine, groups, height }: { focus: Finding | null; mine: Group | undefined; groups: Group[]; height: number }) {
-  const { open } = useNav();
+const longest = (shots: { carry: number | null }[]) => Math.max(60, ...shots.map((s) => s.carry ?? 0)) * 0.9;
+
+/** Shots at set distances, drawn around one flag. */
+export function AroundTargets() {
   const { latest } = useStore();
-  if (focus?.club && mine && ABOUT_STRIKE.test(focus.id)) {
-    const seen = mine.shots.filter((s) => s.impactOffset !== null).length;
-    if (seen >= 3) return <Face shots={mine.shots} club={mine.club} />;
-  }
-  if (focus && !focus.club && !focus.id.startsWith('gap-')) {
-    // About targets rather than a club: every target shot, around one flag.
-    const shots = latest!.session.shots.filter((s) => s.targetDistance !== null);
-    if (shots.length > 0) {
-      return <Pattern height={height} group={{ ...groupOf(shots[0]!.club, shots, undefined, null), around: true, focus: true }} />;
-    }
-  }
-  if (mine) {
-    const landing = !!focus && ABOUT_LANDING.test(focus.id);
-    return <Pattern height={height} group={{ ...mine, focus: true, outline: landing ? mine.outline : null }} />;
-  }
-  if (groups.length === 0) {
-    // No club recorded. The shots still landed somewhere.
-    return <Pattern height={height} group={{ club: 'unknown', shots: latest!.session.shots, outline: null, plays: null }} />;
-  }
-  return (
-    <Range
-      groups={groups} height={height}
-      onClub={(club) => open({ name: 'club', club, sessionId: latest!.session.id })}
-    />
-  );
+  const shots = latest?.session.shots.filter((s) => s.targetDistance !== null) ?? [];
+  if (shots.length === 0) return null;
+  return <div className="round"><Pattern height={320} group={{ ...groupOf(shots[0]!.club, shots, undefined, null), around: true, focus: true }} /></div>;
 }
 
 export function LastTime() {
@@ -160,10 +166,6 @@ export function LastTime() {
     </div>
   );
 }
-
-import type { TargetResult } from '@swinglab/core';
-import { plain } from '../golf.js';
-import { Verdict } from './bits.js';
 
 export function TargetRows({ results }: { results: TargetResult[] }) {
   return (

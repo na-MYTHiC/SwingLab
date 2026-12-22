@@ -18,9 +18,9 @@ const W = 1080;
 const PAD = 64;
 const FIELD = 1040;
 const C = {
-  page: '#17382c', a: '#214a39', b: '#1c4132', ink: '#f3f7e9', muted: '#b9cdb6', ball: '#ffe45c', edge: '#17382c',
+  page: '#121212', a: '#242424', b: '#1e1e1e', ink: '#f5f5f5', muted: '#ababab', ball: '#ff7a33', edge: '#121212',
 };
-const SIGN = '"National Park", system-ui, sans-serif';
+const SIGN = '"Barlow Condensed", system-ui, sans-serif';
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
   const lines: string[] = [];
@@ -107,7 +107,7 @@ export async function renderShareCard(report: SessionReport, date: Date | null, 
   lines.forEach((l, i) => ctx.fillText(l, PAD, top + FIELD + 104 + i * 74));
   ctx.font = `500 34px ${SIGN}`; ctx.fillStyle = C.muted;
   ctx.fillText(
-    focus?.club && groups.length > 1 ? `Yellow is the ${clubName(focus.club)}. Drawn to scale in yards, by SwingLab.` : 'Drawn to scale in yards, by SwingLab.',
+    focus?.club && groups.length > 1 ? `Orange is the ${clubName(focus.club)}. Drawn to scale in yards, by SwingLab.` : 'Drawn to scale in yards, by SwingLab.',
     PAD, H - 60,
   );
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));

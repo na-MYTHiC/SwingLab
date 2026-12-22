@@ -2,7 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
 import {
-  findingKey, ingest, scoringZone, type Finding, type IngestWarning, type PracticeDuration,
+  challengeFor, findingKey, ingest, scoreChallenge, type Achievement, type Challenge, scoringZone, type Finding, type IngestWarning, type PracticeDuration,
   type ScoringZone, type ShotSession,
 } from '@swinglab/core';
 import {
@@ -11,6 +11,11 @@ import {
 } from './storage.js';
 import { watchExportFolder } from './desktop.js';
 import { applyTheme, loadTheme, type Theme } from './theme.js';
+import {
+  career, careerBadges, factsOf, loadLogs, quests, rankClub, savedFacts, saveFacts, saveLogs, stamp,
+  type Career, type ClubRank, type Facts, type Log, type Quest,
+} from './game.js';
+import { VERSION } from './version.js';
 import { SAMPLE_SESSIONS, isSampleSession } from './sample.js';
 import {
   buildBag, causes, lastTime, newestFirst, planFor, progress, read, sameShots,
@@ -53,6 +58,17 @@ interface Store {
   backup: () => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  career: Career;
+  facts: Record<string, Facts>;
+  /** Still reading older sessions for the first time. */
+  counting: boolean;
+  ranks: Map<string, ClubRank>;
+  quests: Quest[];
+  /** Every badge there is, session and career, with what is won and what is close. */
+  badges: Achievement[];
+  /** The ten-ball test for what is being worked on, and what today's shots would have scored. */
+  test: (Challenge & { today: number | null }) | null;
+  record: (log: Log) => void;
   watching: boolean;
   watch: () => void;
   toast: Toast | null;
@@ -77,6 +93,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [facts, setFacts] = useState<Record<string, Facts>>(() => savedFacts(VERSION));
+  const [logs, setLogs] = useState<Log[]>(loadLogs);
   const [chosen, setChosen] = useState(savedFocus);
   const [watching, setWatching] = useState(false);
   const stopWatch = useRef<(() => void) | null>(null);
@@ -125,6 +143,58 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     window.scrollTo({ top: 0 });
   }, [latest]);
+
+  /*
+   * The career needs one look at every session. That is a few milliseconds each,
+   * which over a year of practice is a frozen screen, so the newest is read now
+   * and the rest a couple at a time in between everything else.
+   */
+  const missing = useMemo(() => sessions.filter((s) => !facts[s.id]), [sessions, facts]);
+  useEffect(() => {
+    if (missing.length === 0) return;
+    const id = window.setTimeout(() => {
+      const more: Record<string, Facts> = {};
+      const until = performance.now() + 24;
+      for (const s of missing) {
+        const r = readOf(s.id);
+        if (r) more[s.id] = factsOf(r.session, r.report, lastTime(s, sessions)?.results.filter((x) => x.met).length ?? 0);
+        if (performance.now() > until) break;
+      }
+      setFacts((f) => {
+        const next = { ...f, ...more };
+        saveFacts(VERSION, next);
+        return next;
+      });
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [missing, readOf, sessions]);
+
+  const life = useMemo(
+    () => career([...sessions].reverse().flatMap((s) => (facts[s.id] ? [facts[s.id]!] : [])), logs),
+    [sessions, facts, logs],
+  );
+  const ranks = useMemo(() => new Map(bag.clubs.map((c) => [c.club as string, rankClub(c)])), [bag]);
+  const test = useMemo(() => {
+    if (!latest || !focus) return null;
+    const { report, session } = latest;
+    const c = challengeFor(focus, report.profiles);
+    return c && { ...c, today: scoreChallenge(focus, report.profiles, session.shots) };
+  }, [latest, focus]);
+  const badges = useMemo(() => {
+    const won = (a: Achievement) => ({ ...a, earned: a.earned || life.badges.has(a.id) });
+    return [
+      ...(latest?.report.achievements ?? []).map(won),
+      ...careerBadges(life, [...ranks.values()], sessions.flatMap((s) => (facts[s.id] ? [facts[s.id]!] : []))),
+    ];
+  }, [latest, life, ranks, sessions, facts]);
+  const todo = useMemo(() => quests({
+    test, logs, since: latest?.session.startedAt ? stamp(latest.session.startedAt).slice(0, 10) : null,
+    clubs: bag.clubs.map((c) => ({ club: c.club, rank: ranks.get(c.club)! })),
+    badges: badges.filter((b) => !b.earned), career: life,
+  }), [test, logs, latest, bag, ranks, life, badges]);
+  const record = useCallback((log: Log) => {
+    setLogs((l) => { const next = [...l, log]; saveLogs(next); return next; });
+  }, []);
 
   const plan = useCallback(
     (duration: PracticeDuration) => (latest ? planFor(latest.report, focus, duration) : null),
@@ -198,7 +268,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       text: (added.length === 1 ? `Added ${plural(shots, 'shot')}.` : `Added ${plural(added.length, 'session')}.`)
         + (tidied ? ' The samples are gone.' : ''),
     });
+    // Straight to what it earned, if this is the newest practice rather than a
+    // file from the archive.
+    const top = newestFirst(next)[0]?.session.id;
     nav.home('today');
+    if (added.some((s) => s.id === top)) window.setTimeout(() => nav.open({ name: 'results', id: top! }), 60);
   }, [nav]);
 
   const addFiles = useCallback(async (files: FileList | File[]) => {
@@ -278,7 +352,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearError: () => setError(null),
     hasSample: stored.some((s) => isSampleSession(s.session.sourceRef)),
     hasOwn: stored.some((s) => !isSampleSession(s.session.sourceRef)),
-    deleteSession, backup, theme, setTheme, watching, watch, toast, say: setToast,
+    deleteSession, backup, theme, setTheme, 
+    career: life, facts, counting: missing.length > 0, ranks, quests: todo, badges, test, record, watching, watch, toast, say: setToast,
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

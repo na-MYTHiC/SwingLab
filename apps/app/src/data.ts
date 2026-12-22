@@ -44,12 +44,30 @@ function falseGap(f: Finding, report: SessionReport): boolean {
   return f.evidence.some((e) => e.label.endsWith(' carry') && partial.has(e.label.slice(0, -6)));
 }
 
-/** Problems with nothing upstream of them, biggest first. */
+/** What to work on, dearest first by strokes a round. */
 export function causes(report: SessionReport): Finding[] {
-  return report.priorities
-    .filter((p) => p.explainedBy === null && !falseGap(p.finding, report))
-    .map((p) => p.finding);
+  const cost = new Map(report.priorities.map((p) => [findingKey(p.finding), p.impact.courseStrokes]));
+  const of = (f: Finding) => cost.get(findingKey(f)) ?? 0;
+  const list = report.priorities
+    .filter((p) => !falseGap(p.finding, report)
+      // A slight fault does not get to stand in for an expensive one it only
+      // partly explains; past twice its cost, the symptom is the job.
+      && (p.explainedBy === null || of(p.finding) > 2 * (cost.get(p.explainedBy) ?? 0)))
+    .map((p) => p.finding)
+    .sort((a, b) => of(b) - of(a));
+
+  // Face and path measured off a wandering strike mostly describe the strike, so
+  // when the two cost much the same on one club, strike goes first.
+  for (let i = 1; i < list.length; i++) {
+    const f = list[i]!;
+    if (!STRIKE.test(f.id)) continue;
+    const j = list.findIndex((o, k) => k < i && o.club === f.club && DIRECTION.test(o.id) && of(f) >= of(o) * 0.6);
+    if (j >= 0) list.splice(j, 0, ...list.splice(i, 1));
+  }
+  return list;
 }
+const STRIKE = /^(strike-|low-point|high-mishit)/;
+const DIRECTION = /^(face-|path-)/;
 
 /**
  * A plan that opens with the chosen problem and ends by measuring it.

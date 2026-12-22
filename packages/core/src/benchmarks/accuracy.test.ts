@@ -10,14 +10,21 @@ const window = (club: Parameters<typeof personalOptimals>[0], speed: number, met
   personalOptimals(club, speed)!.windows.find((w) => w.metric === metric)!;
 
 describe('driver windows', () => {
-  it('keeps spin in the optimiser band at any swing speed', () => {
-    // 80 mph used to get ~2,090 rpm and 125 mph ~2,770; TrackMan sits at 2.3-2.8k.
-    for (const speed of [75, 80, 90, 100, 115, 125]) {
-      const spin = window('Dr', speed, 'spinRate').target;
-      expect(spin, `${speed} mph`).toBeGreaterThanOrEqual(2400);
-      expect(spin, `${speed} mph`).toBeLessThanOrEqual(2700);
-    }
+  it('reads launch and spin off the optimiser for this speed and attack angle', () => {
+    const at = (speed: number, attack: number, metric: string) =>
+      personalOptimals('Dr', speed, 'pga', attack)!.windows.find((w) => w.metric === metric)!.target;
+    // Published rows.
+    expect(at(90, 0, 'spinRate')).toBe(3090);
+    expect(at(90, 5, 'launchAngle')).toBeCloseTo(16.4);
+    // Between them, and past them against figures published separately.
+    expect(at(120, 5, 'launchAngle')).toBeCloseTo(12.6, 1);
+    expect(Math.abs(at(120, 5, 'carry') - 310)).toBeLessThan(4);
+    expect(Math.abs(at(115, -0.9, 'carry') - 282)).toBeLessThan(5);
+    expect(Math.abs(at(96, 2.8, 'carry') - 223)).toBeLessThan(8);
+    // Hitting down needs more spin, so the same spin can be right or wrong.
+    expect(at(95, -3, 'spinRate')).toBeGreaterThan(at(95, 3, 'spinRate') + 500);
   });
+
 
   it('allows hitting up to about +5° at every speed', () => {
     // TrackMan's optimiser rewards +5° at 120 mph; the old window topped out below zero.

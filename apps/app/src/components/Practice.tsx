@@ -10,6 +10,7 @@ import {
 import { minutes, plural } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
+import { stamp } from '../game.js';
 
 /** The length last looked at, so Start and the runner agree on one plan. */
 const LENGTH = 'swinglab.length';
@@ -17,6 +18,9 @@ const savedLength = (): PracticeDuration => {
   try { return localStorage.getItem(LENGTH) === '120' ? 120 : 60; } catch { return 60; }
 };
 let length: PracticeDuration = savedLength();
+
+/** The block the hour is for: neither the warm-up nor the recorded set. */
+const isFocus = (b: Prescription) => !['rx-warmup', 'rx-shot-analysis', 'rx-transfer'].includes(b.id);
 
 export function PlanPage() {
   const { plan, focus, commit, latest } = useStore();
@@ -75,6 +79,7 @@ export function PlanPage() {
                 <details>
                   <summary>What to do</summary>
                   <BlockDetail block={b} />
+                  {isFocus(b) && <div style={{ marginTop: 14 }}><TestCard /></div>}
                 </details>
               </div>
             </li>
@@ -113,15 +118,49 @@ function Goal({ block }: { block: Prescription }) {
   );
 }
 
+/** Ten balls and a score, which is what turns an hour into something to beat. */
+export function TestCard({ enter = false }: { enter?: boolean }) {
+  const { test, career, record } = useStore();
+  const [score, setScore] = useState<number | null>(null);
+  if (!test) return null;
+  const best = career.tests.get(test.id);
+  return (
+    <div className="test">
+      <h3>{test.name}</h3>
+      <p><strong>Counts:</strong> {test.counts}.</p>
+      <p>{test.rule}</p>
+      <p className="muted">
+        {test.today !== null ? `Your last session would have scored ${test.today}.` : ''}
+        {best !== undefined ? ` Your best is ${best}.` : ''}
+      </p>
+      {enter && (
+        <>
+          <p id="how-many"><strong>{score === null ? 'How many counted?' : best !== undefined && score > best ? 'New best.' : 'Saved.'}</strong></p>
+          <div className="tens" role="group" aria-labelledby="how-many">
+            {Array.from({ length: 11 }, (_, n) => (
+              <button
+                key={n} type="button" aria-pressed={score === n}
+                onClick={() => { if (score === n) return; setScore(n); record({ kind: 'test', at: stamp(), id: test.id, name: test.name, score: n }); }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Drills({ block }: { block: Prescription }) {
   return (
     <>
       {block.drills.map((d) => (
         <div key={d.id} className="prose">
-          <h3>Drill: {d.name}</h3>
+          <h3>{d.name}</h3>
           <p>{plain(d.how)}</p>
-          <p><strong>First:</strong> {plain(d.build)}</p>
-          <p><strong>Then:</strong> {plain(d.transfer)}</p>
+          <p><strong>Build it:</strong> {plain(d.build)}</p>
+          <p><strong>Then mix it up:</strong> {plain(d.transfer)}</p>
           <p className="muted">{plain(d.why)}</p>
           {d.feelsWorse && <p className="caution">This usually looks worse while you do it. That is the drill working.</p>}
         </div>
@@ -155,6 +194,7 @@ function Runner({ practice, planKey, topic, onExit }: {
   practice: PracticeSession; planKey: string; topic: string; onExit: () => void;
 }) {
   const { close } = useNav();
+  const { record } = useStore();
   const [state, setState] = useState<RunState>(() => pickUp(loadRun(planKey) ?? fresh(planKey, Date.now()), Date.now()));
   const [now, setNow] = useState(() => Date.now());
   const buzzed = useRef<number | null>(null);
@@ -226,6 +266,7 @@ function Runner({ practice, planKey, topic, onExit }: {
   const finish = () => {
     if (Date.now() - doneAt.current < 800) return;
     ended.current = true;
+    if (totalSpent(current.current) >= 10 * 60_000) record({ kind: 'practice', at: stamp(), topic });
     endRun();
     onExit();
   };
@@ -287,13 +328,14 @@ function Runner({ practice, planKey, topic, onExit }: {
             </label>
           ))}
         </div>
-        <Goal block={block} />
+        {isFocus(block) ? null : <Goal block={block} />}
         {block.drills.length > 0 && (
           <details>
             <summary>{block.drills.length === 1 ? `Drill: ${block.drills[0]!.name}` : `${capital(plural(block.drills.length, 'drill'))} for this`}</summary>
             <Drills block={block} />
           </details>
         )}
+        {isFocus(block) && <TestCard enter />}
       </div>
       <div className="runner-nav pad">
         <button type="button" className="button" disabled={state.block === 0} onClick={() => move(back)}>Back</button>

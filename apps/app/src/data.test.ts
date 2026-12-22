@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ingest, type ShotSession } from '@swinglab/core';
+import { ingest, type Finding, type ShotSession } from '@swinglab/core';
 import { SAMPLE_SESSIONS } from './sample.js';
 import { buildBag, causes, lastTime, newestFirst, planFor, progress, read, runKey, sameShots } from './data.js';
 import { buttonFor, clubFor, headlineFor, plain } from './golf.js';
@@ -228,5 +228,22 @@ describe('a practice under way', () => {
     const morning = 10 * 3_600_000;
     expect(elapsed(pickUp(s, morning), morning)).toBe(60_000);
     expect(elapsed(pickUp(s, 300_000), 300_000)).toBe(360_000);
+  });
+});
+
+describe('what to work on first', () => {
+  const files = import.meta.glob('../../../{samples,fixtures}/*.csv', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+  it('leads with the problem that costs the most, in every sample file', () => {
+    expect(Object.keys(files).length).toBeGreaterThan(5);
+    for (const [name, text] of Object.entries(files)) {
+      const session = ingest({ name, text }, { handedness: 'right' }).session;
+      if (!session) continue;
+      const { report } = read(session, [session]);
+      const cost = (f: Finding) => report.priorities.find((p) => p.finding === f)!.impact.courseStrokes;
+      const list = causes(report);
+      if (list.length === 0) continue;
+      const worst = Math.max(...list.map(cost));
+      expect(cost(list[0]!), name).toBeGreaterThanOrEqual(worst * 0.6);
+    }
   });
 });

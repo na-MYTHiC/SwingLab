@@ -14,10 +14,10 @@ importers:
 
   apps/app:
     dependencies:
-      '@fontsource-variable/atkinson-hyperlegible-next':
+      '@fontsource/barlow':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource-variable/national-park':
+      '@fontsource/barlow-condensed':
         specifier: ^5.3.1
         version: 5.3.1
       '@swinglab/core':
@@ -443,11 +443,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/atkinson-hyperlegible-next@5.3.1':
-    resolution: {integrity: sha512-5WrRLGrLfPmNgLWayN2e5PF7VUk6UE9D1FhQ0QVWZJ4vvCyet5+4n0egqBYTtituEr6JGl/L3DUk2Rd11sl3uA==}
+  '@fontsource/barlow-condensed@5.3.1':
+    resolution: {integrity: sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg==}
 
-  '@fontsource-variable/national-park@5.3.1':
-    resolution: {integrity: sha512-JAEkPaRo0Ngx5vWjc0f0TOyIMPKha1dPNY6o5ZUM4hqTJRiu4h4d2nP/WSB6NpnI8a76+7EAwGdFsygN+0gzFA==}
+  '@fontsource/barlow@5.3.1':
+    resolution: {integrity: sha512-DCT5hgbBgsoRyDKOyUfEppybRNfS8VNpyUSt6VhHmkqR1ZcFu4Iq+XJmXY+tnBnnRSDuACs0makE/TT04WMoaA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1340,9 +1340,9 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@fontsource-variable/atkinson-hyperlegible-next@5.3.1': {}
+  '@fontsource/barlow-condensed@5.3.1': {}
 
-  '@fontsource-variable/national-park@5.3.1': {}
+  '@fontsource/barlow@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
