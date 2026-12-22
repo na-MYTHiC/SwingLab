@@ -15,7 +15,8 @@ export type Tab = 'today' | 'clubs' | 'sessions' | 'progress';
 
 export type Page =
   | { name: 'plan' }
-  | { name: 'run' }
+  /** `resume` carries on with whatever is under way instead of starting this plan. */
+  | { name: 'run'; resume: boolean }
   | { name: 'last-time' }
   /** A club, from the pooled bag or from one session. */
   | { name: 'club'; club: Club; sessionId: string | null }
@@ -48,13 +49,19 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const [pages, setPages] = useState<Page[]>([]);
   const depth = useRef(0);
   depth.current = pages.length;
+  // Two quick taps on Back must not walk out of the app.
+  const pending = useRef(false);
 
   // A reload keeps history.state but not the pages it described.
   useEffect(() => { window.history.replaceState({ depth: 0 }, ''); }, []);
 
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
+      pending.current = false;
       const to = (e.state as { depth?: number } | null)?.depth ?? 0;
+      // Forward, or an entry from before a reload: there is no page to show for
+      // it, so record where we really are or the next Back would do nothing.
+      if (to > depth.current) window.history.replaceState({ depth: depth.current }, '');
       setPages((p) => p.slice(0, to));
     };
     window.addEventListener('popstate', onPop);
@@ -67,7 +74,12 @@ export function NavProvider({ children }: { children: ReactNode }) {
     setPages((p) => [...p, page]);
   }, []);
   const replace = useCallback((page: Page) => setPages((p) => [...p.slice(0, -1), page]), []);
-  const close = useCallback(() => window.history.back(), []);
+  const close = useCallback(() => {
+    if (pending.current || depth.current === 0) return;
+    pending.current = true;
+    window.setTimeout(() => { pending.current = false; }, 500);
+    window.history.back();
+  }, []);
   const home = useCallback((t: Tab) => {
     const n = depth.current;
     setTab(t);

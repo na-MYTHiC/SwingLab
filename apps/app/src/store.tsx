@@ -6,7 +6,7 @@ import {
   type ScoringZone, type ShotSession,
 } from '@swinglab/core';
 import {
-  buildBackup, forgetTargets, loadAll, loadTargets, remove, restoreBackup, save, saveTargets,
+  buildBackup, forgetTargets, loadAll, loadTargets, remove, replaceTargets, restoreBackup, save, saveTargets,
   type StoredSession,
 } from './storage.js';
 import { watchExportFolder } from './desktop.js';
@@ -42,10 +42,13 @@ interface Store {
   commit: (duration: PracticeDuration) => void;
   warnings: Record<string, string[]>;
   error: string | null;
+  clearError: () => void;
   addFiles: (files: FileList | File[]) => Promise<void>;
   loadSample: () => void;
   clearSample: () => void;
   hasSample: boolean;
+  /** Sessions the player hit themselves. */
+  hasOwn: boolean;
   deleteSession: (id: string) => void;
   backup: () => void;
   theme: Theme;
@@ -82,7 +85,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => stopWatch.current?.(), []);
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), toast.undo ? 9000 : 5000);
+    const id = window.setTimeout(() => setToast(null), toast.undo ? 9000 : 3000);
     return () => window.clearTimeout(id);
   }, [toast]);
 
@@ -130,9 +133,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const commit = useCallback((duration: PracticeDuration) => {
     const p = plan(duration);
     if (!latest || !p || p.targets.length === 0) return;
-    // The store keeps the first plan it is given, so an earlier choice has to go.
-    forgetTargets(latest.session.id);
-    saveTargets(latest.session.id, p.targets);
+    replaceTargets(latest.session.id, p.targets);
   }, [latest, plan]);
 
   /** The one way in: picker, drop, sample and watched folder all come here. */
@@ -153,18 +154,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         failure = `${input.name} could not be read.`;
         continue;
       }
-      const session = result.session;
+      let session = result.session;
       if (!session) continue;
-      if (next.some((s) => s.session.id !== session.id && sameShots(s.session, session))) { copies += 1; continue; }
-      const expected = next.filter((s) => s.session.id !== session.id).length + 1;
+      const mine = session;
+      if (next.some((s) => sameShots(s.session, mine))) { copies += 1; continue; }
+      if (!session.startedAt && next.some((s) => s.session.id === mine.id)) {
+        // The id is made from the file name, the shot count and the time. With no
+        // time, two different days saved as "TrackMan.csv" would share one.
+        const total = Math.round(session.shots.reduce((n, x) => n + (x.carry ?? 0), 0) * 10);
+        session = { ...session, id: `${session.id}-${total.toString(36)}` };
+      }
       try {
         next = save(session);
       } catch {
-        failure = 'This browser is out of space, so nothing more was saved. Save a backup, then delete old sessions.';
+        failure = 'This browser is out of space, so that was not saved. Nothing was removed. Save a backup, then delete some sessions and add it again.';
         break;
-      }
-      if (next.length < expected) {
-        failure = `This browser is out of space. ${plural(expected - next.length, 'of your oldest sessions was', 'of your oldest sessions were')} removed to make room.`;
       }
       const counts = new Map<string, number>();
       for (const w of result.warnings) counts.set(w.message, (counts.get(w.message) ?? 0) + 1);
@@ -172,6 +176,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       added.push(session);
     }
 
+    // Made-up golf must not be averaged into real golf.
+    let tidied = false;
+    if (added.some((s) => !isSampleSession(s.sourceRef))) {
+      for (const s of next.filter((x) => isSampleSession(x.session.sourceRef))) {
+        forgetTargets(s.session.id);
+        next = remove(s.session.id);
+        tidied = true;
+      }
+    }
     setStored(newestFirst(next));
     setWarnings((w) => ({ ...w, ...notes }));
     if (failure) setError(failure);
@@ -181,7 +194,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return;
     }
     const shots = added.reduce((n, s) => n + s.shots.length, 0);
-    setToast({ text: added.length === 1 ? `Added ${plural(shots, 'shot')}.` : `Added ${plural(added.length, 'session')}.` });
+    setToast({
+      text: (added.length === 1 ? `Added ${plural(shots, 'shot')}.` : `Added ${plural(added.length, 'session')}.`)
+        + (tidied ? ' The samples are gone.' : ''),
+    });
     nav.home('today');
   }, [nav]);
 
@@ -189,10 +205,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const all = Array.from(files);
     const json = all.filter((f) => /\.json$/i.test(f.name));
     const exports_ = all.filter((f) => /\.(csv|tsv|txt)$/i.test(f.name));
-    if (json[0]) {
-      const result = restoreBackup(await json[0].text());
+    for (const file of json) {
+      const result = restoreBackup(await file.text());
       if (result.ok) { setStored(newestFirst(loadAll())); setToast({ text: result.message }); setError(null); }
-      else setError(result.message);
+      else { setError(result.message); break; }
     }
     if (exports_.length > 0) {
       take(await Promise.all(exports_.map(async (f) => ({ name: f.name, text: await f.text() }))));
@@ -232,7 +248,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         try {
           save(gone.session);
           if (targets) saveTargets(id, targets);
-        } catch { setError('There was no room to put that session back.'); }
+        } catch {
+          setError('There was no room to put that session back. Add its file again.');
+        }
         setStored(newestFirst(loadAll()));
         setToast(null);
       },
@@ -257,7 +275,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: Store = {
     sessions, latest, readOf, bag, zone, progress: direction, last, options, focus, setFocus, plan, commit,
     warnings, error, addFiles, loadSample, clearSample,
+    clearError: () => setError(null),
     hasSample: stored.some((s) => isSampleSession(s.session.sourceRef)),
+    hasOwn: stored.some((s) => !isSampleSession(s.session.sourceRef)),
     deleteSession, backup, theme, setTheme, watching, watch, toast, say: setToast,
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;

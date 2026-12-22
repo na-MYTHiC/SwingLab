@@ -4,7 +4,8 @@ import { ingest, type ShotSession } from '@swinglab/core';
 import { SAMPLE_SESSIONS } from './sample.js';
 import { buildBag, causes, lastTime, newestFirst, planFor, progress, read, runKey, sameShots } from './data.js';
 import { buttonFor, clubFor, headlineFor, plain } from './golf.js';
-import { saveTargets } from './storage.js';
+import { loadAll, loadTargets, replaceTargets, restoreBackup, save, saveTargets } from './storage.js';
+import { activeRun, elapsed, fresh, pickUp, startRun } from './runState.js';
 
 const memory = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -72,6 +73,28 @@ describe('the bag', () => {
     for (const c of bag.clubs) expect(c.shots.every((s) => s.targetDistance === null)).toBe(true);
   });
 
+  it('does not average a club across a real change, or drop history for noise', () => {
+    let seed = 11;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const g = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283 * rnd());
+    const day = (k: number, mean: number, sd: number, n: number): ShotSession => ({
+      ...demo[0]!, id: `d${k}`, startedAt: new Date(2026, 0, 30 - k),
+      shots: Array.from({ length: n }, (_, i) => ({ ...demo[0]!.shots[0]!, id: `${i}`, club: '7i' as const, targetDistance: null, carry: mean + g() * sd })),
+    });
+    const changed = buildBag([day(0, 155, 6, 20), day(1, 155, 6, 20), day(2, 170, 6, 20)]).clubs[0]!;
+    expect(changed.shots).toHaveLength(40);
+    let dropped = 0;
+    for (let t = 0; t < 100; t++) {
+      if (buildBag(Array.from({ length: 6 }, (_, k) => day(k, 230, 20, 8))).clubs[0]!.shots.length < 48) dropped += 1;
+    }
+    expect(dropped).toBeLessThan(12);
+  });
+
+  it('gives every pooled ball its own identity', () => {
+    const twice = buildBag([demo[0]!, { ...demo[0]!, id: 'other', startedAt: new Date(2026, 0, 1) }]).clubs[0]!.shots;
+    expect(new Set(twice.map((x) => x.id)).size).toBe(twice.length);
+  });
+
   it('believes the newest session when a club has clearly changed', () => {
     const longer = { ...demo[0]!, id: 'new', shots: demo[0]!.shots.map((s) => (s.club === '7i' ? { ...s, carry: s.carry! + 25 } : s)) };
     const seven = buildBag([longer, ...demo.slice(1)]).clubs.find((c) => c.club === '7i')!;
@@ -128,6 +151,20 @@ describe('progress', () => {
     expect(share('better', [1.25, 1.2, 1.1, 0.95, 0.85, 0.75], [5, 4.5, 4, 3, 2, 1])).toBeGreaterThan(0.95);
     expect(share('slipping', [0.75, 0.85, 0.95, 1.1, 1.2, 1.25], [1, 2, 3, 4, 4.5, 5])).toBeGreaterThan(0.9);
   });
+  it('does not read noise in a short history as a change of curve', () => {
+    let called = 0;
+    for (let t = 0; t < 150; t++) {
+      const three = [0, 1, 2].map((k) => ({
+        ...demo[0]!, id: `n${k}`, startedAt: new Date(2026, 0, 1 + 7 * k),
+        shots: Array.from({ length: 10 }, (_, i) => ({
+          ...demo[0]!.shots[0]!, id: `${k}-${i}`, club: '7i' as const, flags: [], targetDistance: null, impactOffset: null,
+          carry: 150 + g() * 7, faceToPath: 3 + g() * 3.5,
+        })),
+      }));
+      if (['better', 'slipping', 'mixed'].includes(progress(three).direction)) called += 1;
+    }
+    expect(called / 150).toBeLessThan(0.15);
+  });
   it('does not guess from two sessions', () => expect(progress(demo.slice(0, 2)).direction).toBe('unknown'));
 });
 
@@ -141,4 +178,55 @@ it('recognises the same export under another name', () => {
 
 it('writes club codes as words', () => {
   expect(plain('Strike block with the 7i and Dr, 3 PWs')).toBe('Strike block with the 7-iron and driver, 3 pitching wedges');
+});
+
+describe('keeping what was saved', () => {
+  it('opens the rest of the history when one entry is damaged', () => {
+    save(demo[0]!); save(demo[1]!);
+    const raw = JSON.parse(memory.get('swinglab.sessions.v1')!) as unknown[];
+    memory.set('swinglab.sessions.v1', JSON.stringify([{ session: { id: 'x' } }, null, ...raw]));
+    expect(loadAll()).toHaveLength(2);
+    save(demo[2]!);
+    expect(loadAll()).toHaveLength(3);
+  });
+  it('refuses damaged entries from a backup and says so', () => {
+    save(demo[0]!);
+    const r = restoreBackup(JSON.stringify({ app: 'swinglab', version: 1, sessions: [{ session: { id: 'x' } }], targets: {} }));
+    expect(r.message).toMatch(/1 damaged/);
+    expect(loadAll()).toHaveLength(1);
+  });
+  it('keeps a copy of a store it cannot read before anything writes over it', () => {
+    memory.set('swinglab.sessions.v1', '[{"broken');
+    expect(loadAll()).toEqual([]);
+    expect(memory.get('swinglab.sessions.v1.unreadable')).toBe('[{"broken');
+  });
+  it('never makes room by deleting sessions', () => {
+    save(demo[0]!); save(demo[1]!);
+    const set = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try {
+      expect(() => save(demo[2]!)).toThrow();
+      replaceTargets(demo[0]!.id, [{ id: 'a' }]);
+    } finally { localStorage.setItem = set; }
+    expect(loadAll()).toHaveLength(2);
+  });
+  it('swaps targets without a moment where there are none', () => {
+    saveTargets('s', [{ id: 'old' }]);
+    replaceTargets('s', [{ id: 'new' }]);
+    expect(loadTargets('s')).toEqual([{ id: 'new' }]);
+  });
+});
+
+describe('a practice under way', () => {
+  const plan = planFor(read(demo[0]!, demo).report, null, 60);
+  it('can be found again whatever else changes', () => {
+    startRun({ key: 'a', topic: 'driver distance', practice: plan });
+    expect(activeRun()?.topic).toBe('driver distance');
+  });
+  it('does not count a night as practice', () => {
+    const s = { ...fresh('a', 0), banked: 60_000 };
+    const morning = 10 * 3_600_000;
+    expect(elapsed(pickUp(s, morning), morning)).toBe(60_000);
+    expect(elapsed(pickUp(s, 300_000), 300_000)).toBe(360_000);
+  });
 });

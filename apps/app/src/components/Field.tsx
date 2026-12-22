@@ -359,3 +359,22 @@ export function Face({ shots, club }: { shots: Shot[]; club: Club }) {
     </figure>
   );
 }
+
+/** The strike, small: where the balls met the face around its middle. */
+export function StrikeThumb({ shots, size = 64 }: { shots: Shot[]; size?: number }) {
+  const hits = shots.filter((s) => s.impactOffset !== null);
+  const c = size / 2;
+  const at_ = (mm: number) => Math.max(-c + 5, Math.min(c - 5, mm * 1.15));
+  return (
+    <div className="thumb field" style={{ width: size, height: size }} aria-hidden="true">
+      <svg viewBox={`0 0 ${size} ${size}`} height={size}>
+        <rect className="stripe" width={size} height={size} />
+        <path className="face-lines" d={[14, 23, 32, 41, 50].map((y) => `M8 ${y}h${size - 16}`).join(' ')} />
+        <path className="face-mid" d={`M${c} ${c - 7}v14M${c - 7} ${c}h14`} />
+        {hits.map((s) => (
+          <circle key={s.id} className="shot" style={{ strokeWidth: 0.75 }} r={2.4} cx={c - at_(s.impactOffset!)} cy={c - at_(s.impactHeight ?? 0)} />
+        ))}
+      </svg>
+    </div>
+  );
+}

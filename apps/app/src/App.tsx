@@ -28,7 +28,7 @@ export default function App() {
 
 function Shell() {
   const { tab, pages, go } = useNav();
-  const { sessions, toast, say, addFiles, error } = useStore();
+  const { sessions, toast, say, addFiles, error, clearError } = useStore();
   const [dragging, setDragging] = useState(false);
 
   // A file can be dropped anywhere, on any screen.
@@ -77,7 +77,7 @@ function Shell() {
             </main>
             <nav className="tabs" aria-label="Main">
               {TABS.map((t) => (
-                <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+                <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => { clearError(); go(t.id); }}>
                   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
                   {t.label}
                 </button>

@@ -38,7 +38,8 @@ export function Clubs() {
         <div className="side">
           {groups.length > 0 && (
             <Range
-              groups={groups} onClub={(club) => open({ name: 'club', club, sessionId: null })}
+              groups={groups} height={Math.round(Math.min(440, window.innerHeight * 0.52))}
+              onClub={(club) => open({ name: 'club', club, sessionId: null })}
               {...(answer ? { flag, onFlag: put } : {})}
             />
           )}
@@ -56,7 +57,7 @@ export function Clubs() {
           )}
           {bag.clubs.length > 0 && (
             <section className="section">
-              <h2>What each one carries</h2>
+              <h2>What each one normally carries</h2>
               <ul className="rows">
                 {bag.clubs.map((c) => (
                   <li key={c.club}>
@@ -88,7 +89,7 @@ export function Clubs() {
           {zone.cells.length > 0 && (
             <section className="section">
               <h2>When you aim at a distance</h2>
-              <p>{Math.abs(Math.round(zone.overallBias)) < 2 ? 'You are on the number' : `You usually finish ${plural(Math.abs(Math.round(zone.overallBias)), 'yard')} ${zone.overallBias < 0 ? 'short' : 'long'}`}, over {plural(zone.shots, 'shot')} at set targets.</p>
+              <p>{Math.abs(Math.round(zone.overallBias)) < 2 ? 'You are on the number' : `You usually finish ${plural(Math.abs(Math.round(zone.overallBias)), 'yard')} ${zone.overallBias < 0 ? 'short' : 'long'}`}, over {plural(zone.shots, 'shot')} at set targets.{zone.overallBias <= -4 ? ' Take more club than you think.' : ''}</p>
               <details>
               <summary>Each distance</summary>
               <ul className="rows">
@@ -175,7 +176,10 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
               <Fact label="At its best" value={y.flushed} unit="yds" />
             </dl>
             <p style={{ marginTop: 14 }}>
-              {aimLine(y)}.{y.missSide !== 'straight' && y.missYards >= 4 ? ` Its worst misses go ${y.missSide}, by about ${y.missYards} yards.` : ''}
+              {y.aimSide === 'straight' || Math.round(Math.abs(y.aimYards)) < 1
+                ? 'Most finish around the line, so aim straight.'
+                : `Most finish ${Math.round(Math.abs(y.aimYards))} ${y.aimSide === 'left' ? 'right' : 'left'}, so aim ${Math.round(Math.abs(y.aimYards))} ${y.aimSide}.`}
+              {y.missSide !== 'straight' && y.missYards >= 4 ? ` Watch for the odd one ${y.missYards} ${y.missSide} of that.` : ''}
             </p>
           </section>
         )}

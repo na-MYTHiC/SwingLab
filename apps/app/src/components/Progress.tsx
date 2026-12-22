@@ -1,5 +1,4 @@
-import { useMemo } from 'react';
-import { type Achievement } from '@swinglab/core';
+import { handicapRangeText, type Achievement } from '@swinglab/core';
 import { capital, clubName } from '../golf.js';
 import type { Direction, Movement } from '../data.js';
 import { dayDate, num, plural, shortDate } from '../format.js';
@@ -19,24 +18,22 @@ const SAY: Record<Direction, string> = {
 const WHAT: Record<string, { name: string; unit: string; dp: number }> = {
   carryConsistency: { name: 'distance spread', unit: ' yds', dp: 0 },
   strikeConsistency: { name: 'strike spread', unit: ' mm', dp: 0 },
-  faceToPath: { name: 'face to path', unit: '°', dp: 1 },
+  faceToPath: { name: 'curve', unit: '°', dp: 1 },
 };
 
 export function ProgressTab() {
-  const { progress, sessions, latest, readOf, last } = useStore();
+  const { progress, sessions, latest, last, focus } = useStore();
   const { open } = useNav();
   const { direction, movements } = progress;
   const changed = movements.filter((m) => m.moved);
-  const lines = (changed.length > 0 ? changed : movements).slice(0, 3);
+  // Always say how the thing being worked on is going, moved or not. Hiding it
+  // under good news about something else is how a verdict loses its trust.
+  const mine = movements.find((m) => m.trend.club === focus?.club && m.trend.metric === ABOUT(focus.id))
+    ?? movements.find((m) => m.trend.metric === 'carryConsistency');
+  const lines = [...new Set([...changed.slice(0, 2), ...(mine ? [mine] : []), ...(changed.length ? changed : movements)])].slice(0, 3);
 
-  // One session's estimate swings by several strokes; the middle of three does not.
-  const handicap = useMemo(() => {
-    const got = sessions.slice(0, 6).flatMap((s) => {
-      const h = readOf(s.id)?.report.handicap;
-      return h && Number.isFinite(h.estimate) ? [h] : [];
-    }).slice(0, 3).sort((a, b) => a.estimate - b.estimate);
-    return got[got.length >> 1] ?? null;
-  }, [sessions, readOf]);
+  // The same session the milestones are judged on, so the two cannot disagree.
+  const handicap = latest?.report.handicap ?? null;
 
   const badges = latest?.report.achievements ?? [];
   const next = nearest(badges);
@@ -46,7 +43,7 @@ export function ProgressTab() {
     <div className="view narrow">
       <header className="top pad"><p>Across {plural(sessions.length, 'session')}</p></header>
       <div className="pad">
-        <h1>{SAY[direction]}</h1>
+        <h1>{verdict(direction, changed)}</h1>
         <p style={{ marginTop: 10 }}>{explain(direction, changed, sessions.length)}</p>
 
         {lines.length > 0 && (
@@ -68,8 +65,8 @@ export function ProgressTab() {
             {handicap && (
               <li className="row">
                 <span className="grow">
-                  <span className="title">{Math.round(handicap.estimate) <= 0 ? 'Ball-striking of a scratch player' : `Ball-striking of about a ${Math.round(handicap.estimate)} handicap`}</span>
-                  <span className="sub">Give or take {Math.round((handicap.high - handicap.low) / 2)}. Full swings only, so not your short game or putting.</span>
+                  <span className="title">Newest session: ball-striking of a {handicapRangeText(handicap.low, handicap.high)} handicap</span>
+                  <span className="sub">Full swings only, so not your short game or putting.</span>
                 </span>
               </li>
             )}
@@ -91,6 +88,20 @@ export function ProgressTab() {
   );
 }
 
+const ABOUT = (id: string): string =>
+  /^(face-|path-)/.test(id) ? 'faceToPath' : /^(strike|low-|below|iron-)/.test(id) ? 'strikeConsistency' : 'carryConsistency';
+
+/** Name the thing that improved when it is only one thing. */
+function verdict(d: Direction, changed: Movement[]): string {
+  const kinds = new Set(changed.map((m) => m.trend.metric));
+  if (d === 'better' && kinds.size === 1) {
+    if (kinds.has('faceToPath')) return 'You are hitting it straighter.';
+    if (kinds.has('carryConsistency')) return 'Your distances are getting tighter.';
+    return 'You are finding the middle more often.';
+  }
+  return SAY[d];
+}
+
 const nearest = (a: Achievement[]) => a.filter((x) => !x.earned).sort((x, y) => y.progress - x.progress)[0] ?? null;
 
 function explain(d: Direction, changed: Movement[], n: number): string {
@@ -105,8 +116,9 @@ function explain(d: Direction, changed: Movement[], n: number): string {
   const down = changed.filter((m) => m.moved === 'worse').map(name);
   const join = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`);
   return [
-    up.length ? `Your ${join(up)} improved.` : '',
-    down.length ? `Your ${join(down)} got worse.` : '',
+    up.length ? `Less ${join(up)}.` : '',
+    down.length ? `More ${join(down)}.` : '',
+    'Anything else moved by no more than your normal shot-to-shot variation.',
   ].filter(Boolean).join(' ');
 }
 
@@ -116,23 +128,25 @@ function Line({ m }: { m: Movement }) {
   const abs = m.trend.metric === 'faceToPath';
   const pts = m.trend.points.map((p) => ({ v: abs ? Math.abs(p.value) : p.value, d: p.date }));
   const max = Math.max(...pts.map((p) => p.v)) * 1.1 || 1;
-  const H = 92; const base = 66;
+  const H = 116; const base = 88;
   const x = (i: number) => 6 + (i / Math.max(1, pts.length - 1)) * (width - 12);
-  const y = (v: number) => base - (v / max) * (base - 8);
+  const y = (v: number) => base - (v / max) * (base - 22);
   const show = (v: number) => `${num(v, w.dp)}${w.unit}`;
   return (
     <div className="trend" ref={ref}>
       <div className="trend-head">
         <h2>{capital(clubName(m.trend.club))} {w.name}</h2>
         <Verdict kind={m.moved === 'better' ? 'good' : m.moved === 'worse' ? 'bad' : 'plain'}>
-          {m.moved === 'better' ? 'Better' : m.moved === 'worse' ? 'Worse' : 'Steady'}
+          {m.moved === 'better' ? 'Better' : m.moved === 'worse' ? 'Worse' : 'No clear change'}
         </Verdict>
       </div>
-      <p className="muted">From about {show(m.from)} to {show(m.to)}. Lower is better.</p>
+      <p className="muted">{abs ? 'Face to path. ' : ''}From about {show(m.from)} to {show(m.to)}{abs ? '. Zero is dead straight.' : '. Lower is better.'}{m.flipped ? ' It curves the other way now.' : ''}</p>
       {width > 0 && (
         <svg viewBox={`0 0 ${width} ${H}`} aria-hidden="true">
           <path d={pts.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.v)}`).join(' ')} />
           {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.v)} r={i === pts.length - 1 ? 6 : 3.5} />)}
+          <text x={0} y={y(pts[0]!.v) - 12 < 12 ? y(pts[0]!.v) + 24 : y(pts[0]!.v) - 12}>{show(pts[0]!.v)}</text>
+          <text x={width} y={y(pts[pts.length - 1]!.v) - 14 < 12 ? y(pts[pts.length - 1]!.v) + 26 : y(pts[pts.length - 1]!.v) - 14} textAnchor="end">{show(pts[pts.length - 1]!.v)}</text>
           <text x={0} y={H - 2}>{shortDate(pts[0]!.d)}</text>
           <text x={width} y={H - 2} textAnchor="end">{shortDate(pts[pts.length - 1]!.d)}</text>
         </svg>

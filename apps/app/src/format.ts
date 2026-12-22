@@ -5,16 +5,6 @@ export function num(value: number, dp = 1): string {
   return value.toFixed(dp);
 }
 
-export function signedNum(value: number, dp = 1): string {
-  if (!Number.isFinite(value)) return '—';
-  const rounded = Number(value.toFixed(dp));
-  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(dp)}`;
-}
-
-export function shots(value: number): string {
-  return value < 0.1 ? '<0.1' : value.toFixed(1);
-}
-
 export function minutes(total: number): string {
   if (total < 60) return `${total} min`;
   const h = Math.floor(total / 60);
@@ -25,17 +15,6 @@ export function minutes(total: number): string {
 export function shortDate(date: Date | null): string {
   if (!date) return 'Undated';
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-export function speedLabel(speed: 'immediate' | 'weeks' | 'months'): string {
-  switch (speed) {
-    case 'immediate':
-      return 'Pays off now';
-    case 'weeks':
-      return 'Weeks';
-    case 'months':
-      return 'Months';
-  }
 }
 
 /** TrackMan's own name for a session type, for the session picker. */

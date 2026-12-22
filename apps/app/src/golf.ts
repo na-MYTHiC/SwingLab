@@ -31,17 +31,15 @@ const yds = (v: number) => `${n0(v)} ${Math.round(Math.abs(v)) === 1 ? 'yard' : 
 const inches = (v: number) => `${n1(v)} ${n1(v) === '1' ? 'inch' : 'inches'}`;
 
 const planOn = (y: ClubYardage | null) =>
-  y ? `Plan on ${y.plays} until it tightens.` : 'Plan on your normal one, not your best one.';
+  y ? `Count on ${y.plays} until it tightens. Eight in ten go past that.` : 'Plan on your normal one, not your best one.';
 const aim = (y: ClubYardage | null) => (!y ? 'Keep your aim where it is for now.'
   : y.aimSide === 'straight' || Math.round(Math.abs(y.aimYards)) < 1 ? 'Aim straight. Your shots finish around the target.'
     : `Aim ${yds(y.aimYards)} ${y.aimSide} of the target until it changes.`);
-const room = (y: ClubYardage | null) =>
-  y && y.missSide !== 'straight' && y.missYards >= 4 ? `Leave ${y.missYards} yards of room on the ${y.missSide}.` : aim(y);
-const EASY = 'Practise at about 70% effort. Speed hides a poor strike.';
+const EASY = 'Hit at about 70% effort. Speed hides a poor strike.';
 const NOT_HARDER = 'Do not swing harder. The missing speed is in the strike.';
 
 const strike = (side: 'toe' | 'heel'): Make => (f) => ({
-  say: `You hit your ${clubName(f.club)} ${n0(ev(f, 'Impact offset'))} mm towards the ${side}.`,
+  say: `You hit your ${clubName(f.club)} ${n0(ev(f, 'Impact offset'))}\u00a0mm toward the ${side}.`,
   topic: `${clubName(f.club)} strike`, meanwhile: EASY,
 });
 const face = (word: 'open' | 'closed', curve: string): Make => (f, y) => ({
@@ -80,7 +78,7 @@ export const HEADLINES: Record<string, Make> = {
   'path-in-to-out': path('from in to out'),
   'face-inconsistent': (f, y) => ({
     say: `Your ${clubName(f.club)} face arrives anywhere from ${way(ev(f, 'Most closed'), 'open', 'closed', '°')} to ${way(ev(f, 'Most open'), 'open', 'closed', '°')}.`,
-    topic: `${clubName(f.club)} start line`, meanwhile: room(y),
+    topic: `${clubName(f.club)} start line`, meanwhile: aim(y),
   }),
   'strike-toe-biased': strike('toe'),
   'strike-heel-biased': strike('heel'),
@@ -168,7 +166,7 @@ export function headlineFor(f: Finding, y: ClubYardage | null): Headline {
   if (h && !/NaN|undefined|null/.test(h.say + h.meanwhile)) return h;
   return { say: `${f.title}.`, topic: f.club ? `your ${clubName(f.club)}` : 'this', meanwhile: '' };
 }
-export const buttonFor = (h: Headline) => `Practise ${h.topic}`;
+export const buttonFor = (h: Headline) => `Practice ${h.topic}`;
 export function clubFor(d: number, book: ClubYardage[]): string {
   const name = (c: ClubYardage) => clubName(c.club);
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -195,17 +193,54 @@ export function clubFor(d: number, book: ClubYardage[]): string {
     return `Between clubs. ${cap(name(s))} is ${off(s)}, ${name(l)} is ${off(l)}.`;
   }
   const clear = best.plays < d && best.typical <= d + 2 ? grass.find((c) => c.plays >= d) : undefined;
-  return `${cap(name(best))}. Carries ${best.typical}, ${off(best)}.`
-    + (clear && clear.typical - d <= 20 ? ` Trouble in front? Take ${name(clear)}.` : '');
+  // The normal carry is the middle shot, so say how short the rest can come.
+  return `${cap(name(best))}. It normally carries ${best.typical}${best.typical === d ? '' : ` (${off(best)})`}, and two in ten come up short of ${best.plays}.`
+    + (clear && clear.typical - d <= 20 ? ` If short is trouble, take ${name(clear)}.` : '');
 }
+
+/** The engine's prose is spelled one way and TrackMan's screens another. */
+const US: Record<string, string> = {
+  practise: 'practice', practised: 'practiced', practises: 'practices', practising: 'practicing',
+  centre: 'center', centred: 'centered', recognise: 'recognize', recognised: 'recognized',
+  randomised: 'randomized', neutralise: 'neutralize', behaviour: 'behavior', towards: 'toward',
+};
+const SPELLING = new RegExp(`\\b(${Object.keys(US).join('|')})\\b`, 'gi');
+const match = (from: string, to: string) => (from[0] === from[0]!.toUpperCase() ? capital(to) : to);
 
 const CODE = /\b(Dr|[1-9][0-9]?[iwh]|PW|GW|SW|LW)(s?)\b/g;
 /** The engine writes club codes; people say "7-iron". */
 export function plain(text: string): string {
   // The mode is shown beside the step, so the step need not repeat it.
-  return capital(text.replace(/^Range[.,:] /, '')).replace(CODE, (_, code: string, s: string) => clubName(code as Club) + s);
+  return capital(text.replace(/^Range[.,:] /, '')).replace(SPELLING, (w) => US[w.toLowerCase()] ? match(w, US[w.toLowerCase()]!) : w)
+    .replace(/\*(\w+)\*/g, '$1')
+    .replace(/before anything below counts/, 'before the next part').replace(CODE, (_, code: string, s: string) => clubName(code as Club) + s);
 }
 export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** "6 right", "3 left", "straight": a signed sideways distance in words. */
 export const sideways = (v: number): string =>
   Math.round(v) === 0 ? 'straight' : `${Math.abs(Math.round(v))} ${v > 0 ? 'right' : 'left'}`;
+
+/** What a block is for, said the way you would say it to a friend. */
+export function blockTitle(b: { id: string; title: string; club: Club | null; targetDistance: number | null }): string {
+  const c = clubName(b.club);
+  const kind = b.id.replace(/^rx-/, '');
+  if (kind === 'warmup') return 'Warm up';
+  if (kind === 'shot-analysis') return 'Hit 20 and save them';
+  if (kind === 'transfer') return 'Play a few holes';
+  if (kind === 'gapping') return 'Find the carry of every club';
+  if (kind === 'calibration') return 'Find your real numbers';
+  if (kind === 'target-spread') return 'Land it close, under a score';
+  if (kind === 'driver-launch') return 'Launch the driver higher';
+  if (kind === 'driver-spin') return 'Take spin off the driver';
+  if (kind.startsWith('weak-distance')) return `Get better from ${b.targetDistance}`;
+  const says: [string, string][] = [
+    ['strike-', `Find the middle of the ${c}`], ['smash-', `Find the middle of the ${c}`],
+    ['efficiency-', `Find the middle of the ${c}`], ['distance-', `Carry the ${c} the same every time`],
+    ['dispersion-', `Narrow the ${c} pattern`], ['aoa-', `Hit down on the ${c}`],
+    ['delivery-', `Fly the ${c} the same every time`], ['spin-low-', `Put spin back on the ${c}`],
+    ['spin-high-', `Take spin off the ${c}`], ['lowpoint-', `Hit ball first with the ${c}`],
+    ['face-', `Start the ${c} on line`], ['f2p-', `Square the ${c} face`], ['path-', `Straighten the ${c} path`],
+    ['mishit-', `Cut out the bad ${c} shots`],
+  ];
+  return says.find(([k]) => kind.startsWith(k))?.[1] ?? plain(b.title);
+}

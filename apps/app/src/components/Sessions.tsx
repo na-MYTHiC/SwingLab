@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { describe, type Finding, type ShotSession } from '@swinglab/core';
+import {
+  compareClubs, compareSessions, describe, previousSessionFor, type Finding, type ShotSession,
+} from '@swinglab/core';
 import { capital, clubName, headlineFor, plain } from '../golf.js';
 import { causes, lastTime, sessionGroups, type Read } from '../data.js';
 import { dayDate, plural, sessionKindLabel } from '../format.js';
@@ -8,7 +10,7 @@ import { useNav } from '../nav.js';
 import { shareCard } from '../shareCard.js';
 import { useStore } from '../store.js';
 import { buildStamp } from '../version.js';
-import { AddFiles, Chevron } from './bits.js';
+import { AddFiles, Chevron, Verdict } from './bits.js';
 import { Range, Thumb, type Group } from './Field.js';
 import { TargetRows } from './Today.js';
 
@@ -20,19 +22,24 @@ function rowGroups(s: ShotSession): Group[] {
   }];
 }
 
+const clubsHit = (s: ShotSession): string => {
+  const all = [...new Set(s.shots.map((x) => x.club))].filter((c) => c && c !== 'unknown').sort(compareClubs);
+  return all.length === 0 ? 'No club recorded' : all.length > 5 ? `${all.slice(0, 4).join(', ')} and ${all.length - 4} more` : all.join(', ');
+};
+
 export function Sessions() {
   const { sessions, error } = useStore();
   const { open } = useNav();
   return (
     <div className="view narrow">
       <header className="top pad">
-        <h1>Sessions</h1>
+        <h1 style={{ flex: 1 }}>Sessions</h1>
+        <AddFiles className="link">Add session</AddFiles>
         <button type="button" className="icon-button" aria-label="Settings" onClick={() => open({ name: 'settings' })}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
         </button>
       </header>
       <div className="pad">
-        <AddFiles className="button">Add session</AddFiles>
         {error && <p className="note error" role="alert">{error}</p>}
         <ul className="rows" style={{ marginTop: 14 }}>
           {sessions.map((s) => (
@@ -42,6 +49,7 @@ export function Sessions() {
                 <span className="grow">
                   <span className="title">{dayDate(s.startedAt)}</span>
                   <span className="sub">{sessionKindLabel(s.kind)}, {plural(s.shots.length, 'shot')}</span>
+                  <span className="sub">{clubsHit(s)}</span>
                 </span>
                 <Chevron />
               </button>
@@ -59,6 +67,16 @@ export function SessionPage({ id }: { id: string }) {
   const [sharing, setSharing] = useState(false);
   const r = readOf(id);
   const past = useMemo(() => (r ? lastTime(sessions.find((s) => s.id === id)!, sessions) : null), [r, sessions, id]);
+  const against = useMemo(() => {
+    const club = r && [...r.report.profiles].sort((a, b) => b.shotCount - a.shotCount)[0]?.club;
+    // Balls hit to set distances spread out on purpose. Compared with a free
+    // session they look like a collapse, and the next free one like a cure.
+    const free = (s: ShotSession) => ({ ...s, shots: s.shots.filter((x) => x.targetDistance === null) });
+    const now = r ? free(r.session) : null;
+    const before = now && club ? previousSessionFor(sessions.map(free), now, club) : null;
+    const c = before && now && club ? compareSessions(before, now, club) : null;
+    return c && c.meaningful.some((d) => d.improved !== null) ? c : null;
+  }, [r, sessions]);
   if (!r) return null;
   const { report, session } = r;
   const groups = sessionGroups(r);
@@ -88,6 +106,26 @@ export function SessionPage({ id }: { id: string }) {
           <section className="section">
             <h2>Targets from {dayDate(past.since)}</h2>
             <TargetRows results={past.results} />
+          </section>
+        )}
+
+        {against && (
+          <section className="section">
+            <h2>Your {clubName(against.club)} against {dayDate(against.previousDate)}</h2>
+            <ul className="rows">
+              {against.meaningful.filter((d) => d.improved !== null).slice(0, 4).map((d) => {
+                const dp = d.unit === '' ? 2 : d.unit === 'yds' || d.unit === 'rpm' ? 0 : 1;
+                return (
+                  <li key={d.metric} className="row">
+                    <span className="grow">
+                      <span className="title">{d.label}</span>
+                      <span className="sub">{d.previous.toFixed(dp)} to {d.current.toFixed(dp)}{d.unit === '°' ? '°' : d.unit && ` ${d.unit}`}</span>
+                    </span>
+                    <Verdict kind={d.improved ? 'good' : 'bad'}>{d.improved ? 'Better' : 'Worse'}</Verdict>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
         )}
 
@@ -154,7 +192,7 @@ function Score({ report: { report } }: { report: Read }) {
   return (
     <section className="section" style={{ marginTop: 10 }}>
       <details>
-        <summary><span><span style={{ font: '700 30px/1 var(--sign)' }}>{score.total}</span> out of 100</span></summary>
+        <summary><span><span style={{ font: '700 30px/1 var(--sign)' }}>{score.total}</span> out of 100 for this session</span></summary>
         <ul className="stack">
           {score.components.map((c) => (
             <li key={c.id}>
@@ -190,13 +228,13 @@ function Findings({ list, bag }: { list: Finding[]; bag: ReturnType<typeof useSt
 }
 
 export function Settings() {
-  const { theme, setTheme, backup, sessions, hasSample, loadSample, clearSample, watching, watch, error } = useStore();
+  const { theme, setTheme, backup, sessions, hasSample, hasOwn, loadSample, clearSample, watching, watch, error } = useStore();
   return (
     <div className="pad narrow">
       {error && <p className="note error" role="alert">{error}</p>}
       <section className="stack">
-        <h2>Colours</h2>
-        <div className="seg" role="group" aria-label="Colours">
+        <h2>Colors</h2>
+        <div className="seg" role="group" aria-label="Colors">
           <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button>
           <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
         </div>
@@ -215,13 +253,13 @@ export function Settings() {
           </button>
         )}
       </section>
-      <section className="section stack">
+      {(hasSample || !hasOwn) && <section className="section stack">
         <h2>Sample sessions</h2>
-        <p>Six made-up sessions, for looking around. Remove them before adding your own so they do not mix.</p>
+        <p>Six made-up sessions, for looking around. They go away when you add your own.</p>
         {hasSample
           ? <button type="button" className="button" onClick={clearSample}>Remove the samples</button>
           : <button type="button" className="button" onClick={loadSample}>Load the samples</button>}
-      </section>
+      </section>}
       <p className="muted section">{buildStamp()}</p>
     </div>
   );

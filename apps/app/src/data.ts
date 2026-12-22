@@ -1,7 +1,7 @@
 import {
   buildClubProfiles, buildTrends, buildYardageBook, carryFactor, compareClubs, diagnoseSession,
   evaluateTargets, findingKey, markImplausible, markMishits, markUnusable, prescribePractice,
-  trendableClubs, buildBaseline, NO_CONDITIONS,
+  trendableClubs, buildBaseline,
   type Club, type ClubProfile, type ClubYardage, type Finding, type PracticeDuration,
   type PracticeSession, type PracticeTarget, type SessionReport, type Shot, type ShotSession,
   type TargetResult, type Trend,
@@ -54,29 +54,22 @@ export function causes(report: SessionReport): Finding[] {
 /**
  * A plan that opens with the chosen problem and ends by measuring it.
  *
- * The engine orders blocks by the kind of practice they are, which put a
- * driver problem third behind 7-iron work on the very session where the driver
- * was the headline. The chosen block goes straight after the warm-up, and the
- * closing recorded set uses the same club, so the next import can tell whether
- * the hour worked.
+ * One problem per booking. Given several, the engine shares the hour out, and an
+ * hour booked for a driver problem spent twenty minutes on the 7-iron and
+ * fifteen on the driver. The closing recorded set uses the same club, so the
+ * next import can tell whether the hour worked.
  */
 export function planFor(report: SessionReport, focus: Finding | null, duration: PracticeDuration): PracticeSession {
   const profiles = focus?.club
     ? report.profiles.map((p) => (p.club === focus.club ? { ...p, shotCount: 1e6 } : p))
     : report.profiles;
-  const others = causes(report).filter((f) => f !== focus);
-  const plan = prescribePractice(focus ? [focus, ...others] : [], profiles, {
+  const plan = prescribePractice(focus ? [focus] : [], profiles, {
     duration,
     strikeQuality: report.strike.total >= 10 ? report.strike.qualityShare * 100 : null,
     unusableRate: report.shotCount
       ? ((report.discardedCount - report.unreadableCount) / report.shotCount) * 100 : null,
   });
-  if (!focus) return plan;
-  const blocks = [...plan.blocks];
-  const at = blocks.findIndex((b) =>
-    b.addresses.includes(focus.id) && (b.club === focus.club || !focus.club || !b.club));
-  if (at > 1) blocks.splice(1, 0, ...blocks.splice(at, 1));
-  return { ...plan, blocks };
+  return plan;
 }
 
 export const runKey = (sessionId: string, duration: PracticeDuration, focus: Finding | null): string =>
@@ -122,24 +115,55 @@ export interface Bag { clubs: BagClub[]; partial: Club[] }
 const SESSIONS_PER_CLUB = 6;
 
 /**
+ * Newest sessions first, stopping where the club stops being the same club.
+ *
+ * New irons, or a real change in the swing, make old sessions a record of
+ * something else, and averaging across the change gives a number true of
+ * neither. The step has to be bigger than two medians could differ by chance.
+ */
+function sameClub(lists: Shot[][]): Shot[] {
+  let kept: Shot[] = [];
+  const carry = (shots: Shot[]) => {
+    const v = shots.filter((s) => s.flags.length === 0).map((s) => s.carry!);
+    if (v.length < 6) return null;
+    const mid = middle(v);
+    const spread = 1.4826 * middle(v.map((x) => Math.abs(x - mid)));
+    return { mid, error: (1.25 * spread) / Math.sqrt(v.length) };
+  };
+  for (const older of lists) {
+    const now = carry(kept);
+    const then = carry(older);
+    if (now && then) {
+      const gap = Math.abs(now.mid - then.mid);
+      if (gap >= 8 && gap >= 4 * Math.hypot(now.error, then.error)) break;
+    }
+    kept = [...kept, ...older];
+  }
+  return kept;
+}
+
+/**
  * What each club does, over recent sessions rather than one afternoon.
  *
  * Shots played to a set distance are left out: a wedge worked through 60, 70
  * and 80 yards has no "carry". Each session is put into the air of the newest
- * one, so a number here is the number the bay will show. If the newest session
- * disagrees with the history by ten yards the club has changed, and the
- * history is about a different club.
+ * one, so a number here is the number the bay will show.
  */
 export function buildBag(sessions: ShotSession[]): Bag {
-  const here = carryFactor(sessions[0]?.conditions ?? NO_CONDITIONS);
+  const air = (s: ShotSession | undefined) => (s?.conditions?.raw ? carryFactor(s.conditions) : null);
+  const here = air(sessions[0]);
   const full = new Map<Club, Shot[][]>();
   const partial = new Set<Club>();
 
   for (const session of sessions) {
     const own = cloneSession(session).shots;
-    const k = here / carryFactor(session.conditions ?? NO_CONDITIONS);
+    // An export that does not mention the air is unknown, not sea level.
+    const there = air(session);
+    const k = here !== null && there !== null ? here / there : 1;
     const scale = (v: number | null) => (v === null ? null : v * k);
-    const shots = own.map((s) => ({ ...s, carry: scale(s.carry), total: scale(s.total) }));
+    const shots = own.map((s) => ({
+      ...s, id: `${session.id}/${s.id}`, carry: scale(s.carry), total: scale(s.total),
+    }));
     markImplausible(shots); markUnusable(shots); markMishits(shots);
     const by = new Map<Club, Shot[]>();
     for (const s of shots) {
@@ -156,11 +180,7 @@ export function buildBag(sessions: ShotSession[]): Bag {
 
   const clubs: BagClub[] = [];
   for (const [club, lists] of full) {
-    const [latest] = lists;
-    let shots = lists.flat();
-    const recent = latest && latest.length >= 8 ? buildYardageBook(latest).clubs[0] : undefined;
-    const pooled = buildYardageBook(shots).clubs[0];
-    if (recent && (!pooled || Math.abs(recent.typical - pooled.typical) >= 10)) shots = latest!;
+    const shots = sameClub(lists);
     const profile = buildClubProfiles(shots)[0];
     if (!profile) continue;
     clubs.push({ club, shots, profile, yardage: buildYardageBook(shots).clubs[0] ?? null });
@@ -198,15 +218,17 @@ export function sessionGroups(r: Read): Group[] {
   }
   return [...by].sort((a, b) => compareClubs(a[0], b[0])).map(([club, shots]) => {
     const profile = r.report.profiles.find((p) => p.club === club);
-    const carry = profile?.carry.median;
-    return groupOf(club, shots, profile, Number.isFinite(carry) ? carry! : null);
+    // The yardage book's figure where there is one, so a club reads the same on
+    // every screen; a club hit to set distances only has a median.
+    const carry = r.report.yardageBook.clubs.find((y) => y.club === club)?.typical ?? profile?.carry.median;
+    return groupOf(club, shots, profile, carry !== undefined && Number.isFinite(carry) ? carry : null);
   });
 }
 
 /* --------------------------------------------------------------- progress */
 
 export type Direction = 'better' | 'slipping' | 'mixed' | 'holding' | 'unknown';
-export interface Movement { trend: Trend; from: number; to: number; moved: 'better' | 'worse' | null }
+export interface Movement { trend: Trend; from: number; to: number; moved: 'better' | 'worse' | null; /** Curves the other way now. */ flipped: boolean }
 export interface Progress { direction: Direction; movements: Movement[] }
 
 const JUDGED = ['carryConsistency', 'strikeConsistency', 'faceToPath'];
@@ -216,6 +238,19 @@ const middle = (values: number[]): number => {
   const m = v.length >> 1;
   return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
 };
+
+/** Shot-to-shot spread of face to path within a session. */
+function wander(sessions: ShotSession[], club: Club): number {
+  const off: number[] = [];
+  for (const s of sessions) {
+    const v = s.shots.filter((x) => x.club === club && x.faceToPath !== null).map((x) => x.faceToPath!);
+    if (v.length < 3) continue;
+    const mid = middle(v);
+    off.push(...v.map((x) => Math.abs(x - mid)));
+  }
+  return off.length ? 1.4826 * middle(off) : 0;
+}
+
 
 /**
  * One honest answer to "am I getting better?".
@@ -244,14 +279,20 @@ export function progress(sessions: ShotSession[]): Progress {
       let from = middle(first.map((p) => p.value));
       let to = middle(last.map((p) => p.value));
       let moved = false;
+      let flipped = false;
       if (trend.metric === 'faceToPath') {
+        // A degree and a half is worth having, but over ten shots a session the
+        // face wanders that far on its own.
+        const spread = wander(free, club);
+        const noise = 1.25 * spread * Math.hypot(1 / Math.sqrt(n(first)), 1 / Math.sqrt(n(last)));
+        flipped = Math.sign(from) !== Math.sign(to) && Math.min(Math.abs(from), Math.abs(to)) >= 1.5;
         from = Math.abs(from); to = Math.abs(to);
-        moved = Math.abs(to - from) >= 1.5;
+        moved = Math.abs(to - from) >= Math.max(1.5, 2.5 * noise);
       } else {
         const noise = Math.hypot(from * Math.sqrt(1.36 / n(first)), to * Math.sqrt(1.36 / n(last)));
         moved = trend.significant && Math.abs(to - from) >= 2.5 * noise;
       }
-      movements.push({ trend, from, to, moved: moved ? (to < from ? 'better' : 'worse') : null });
+      movements.push({ trend, from, to, moved: moved ? (to < from ? 'better' : 'worse') : null, flipped });
     }
   }
   const up = movements.some((m) => m.moved === 'better');

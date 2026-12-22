@@ -35,30 +35,44 @@ function reviveDates(raw: StoredSession): StoredSession {
   };
 }
 
-export function loadAll(): StoredSession[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as StoredSession[];
-    return parsed.map(reviveDates);
-  } catch {
-    // A corrupt store must not brick the app; start fresh rather than crash.
-    return [];
-  }
+/** Whether an entry is a session this app can open. */
+function usable(raw: unknown): raw is StoredSession {
+  const session = (raw as StoredSession | null)?.session;
+  if (!session || typeof session.id !== 'string' || !Array.isArray(session.shots)) return false;
+  if (!session.shots.every((s) => s && typeof s === 'object')) return false;
+  return !session.startedAt || !Number.isNaN(new Date(session.startedAt).getTime());
 }
 
-/** Save a session, replacing any earlier import of the same file. */
+export function loadAll(): StoredSession[] {
+  let parsed: unknown;
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    parsed = raw ? JSON.parse(raw) : [];
+  } catch {
+    parsed = null;
+  }
+  if (Array.isArray(parsed)) {
+    // One damaged entry must not take the rest of the history with it.
+    return parsed.filter(usable).map(reviveDates);
+  }
+  // Unreadable as a whole. The next save would write over it, so keep a copy.
+  try { if (raw) localStorage.setItem(`${KEY}.unreadable`, raw); } catch { /* no room to keep it */ }
+  return [];
+}
+
+/**
+ * Save a session, replacing any earlier import of the same file.
+ *
+ * Throws when the browser is out of space. It used to make room by dropping
+ * five sessions from the end of the list, which is import order rather than
+ * date order, so it could delete the newest practice and call it the oldest.
+ * Nothing here is allowed to choose what a player loses.
+ */
 export function save(session: ShotSession): StoredSession[] {
   const existing = loadAll().filter((s) => s.session.id !== session.id);
   const next = [{ session, importedAt: new Date().toISOString() }, ...existing];
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Quota exceeded — drop the oldest and retry once.
-    const trimmed = next.slice(0, Math.max(1, next.length - 5));
-    localStorage.setItem(KEY, JSON.stringify(trimmed));
-    return trimmed;
-  }
+  localStorage.setItem(KEY, JSON.stringify(next));
   return next;
 }
 
@@ -66,16 +80,6 @@ export function remove(sessionId: string): StoredSession[] {
   const next = loadAll().filter((s) => s.session.id !== sessionId);
   localStorage.setItem(KEY, JSON.stringify(next));
   return next;
-}
-
-/** Remove every stored session. Used by the "clear all" control. */
-export function clearAll(): StoredSession[] {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    // Nothing stored, or storage is blocked — either way there is nothing left.
-  }
-  return [];
 }
 
 export type { StoredSession };
@@ -116,6 +120,18 @@ export function saveTargets(sessionId: string, targets: unknown[]): void {
   } catch {
     // Storage full or blocked. The loop degrades to no targets, which is the
     // behaviour before they existed — not worth breaking the app over.
+  }
+}
+
+/** Swap a session's pass marks in one write, so a full disk cannot lose both. */
+export function replaceTargets(sessionId: string, targets: unknown[]): void {
+  if (targets.length === 0) return;
+  try {
+    const store = readTargets();
+    store[sessionId] = { savedAt: new Date().toISOString(), targets };
+    localStorage.setItem(TARGETS_KEY, JSON.stringify(store));
+  } catch {
+    // The earlier marks stay in place.
   }
 }
 
@@ -208,11 +224,12 @@ export function restoreBackup(text: string): RestoreResult {
   const seen = new Set(existing.map((s) => s.session.id));
   let added = 0;
   let skipped = 0;
+  let damaged = 0;
 
   const merged = [...existing];
   for (const entry of parsed.sessions as StoredSession[]) {
-    const id = entry?.session?.id;
-    if (!id) { skipped += 1; continue; }
+    if (!usable(entry)) { damaged += 1; continue; }
+    const id = entry.session.id;
     if (seen.has(id)) { skipped += 1; continue; }
     merged.push(entry);
     seen.add(id);
@@ -221,6 +238,13 @@ export function restoreBackup(text: string): RestoreResult {
 
   try {
     localStorage.setItem(KEY, JSON.stringify(merged));
+  } catch {
+    return {
+      ok: false, added: 0, skipped: 0,
+      message: 'Not enough room on this device to restore that backup.',
+    };
+  }
+  try {
     if (parsed.targets && typeof parsed.targets === 'object') {
       const store = readTargets();
       // Existing targets win: they are the ones the current plan was judged
@@ -231,18 +255,17 @@ export function restoreBackup(text: string): RestoreResult {
       );
     }
   } catch {
-    return {
-      ok: false, added: 0, skipped: 0,
-      message: 'Not enough room on this device to restore that backup.',
-    };
+    // The sessions are in; only the old plans' pass marks did not fit.
   }
 
   return {
     ok: true,
     added,
     skipped,
-    message: skipped > 0
-      ? `Restored ${added} session${added === 1 ? '' : 's'}; ${skipped} already here.`
-      : `Restored ${added} session${added === 1 ? '' : 's'}.`,
+    message: [
+      `Restored ${added} session${added === 1 ? '' : 's'}`,
+      ...(skipped > 0 ? [`${skipped} already here`] : []),
+      ...(damaged > 0 ? [`${damaged} damaged and left out`] : []),
+    ].join(', ') + '.',
   };
 }

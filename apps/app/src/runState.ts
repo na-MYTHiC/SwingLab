@@ -1,3 +1,5 @@
+import type { PracticeSession } from '@swinglab/core';
+
 /**
  * The state of a practice plan being run at the bay.
  *
@@ -107,4 +109,43 @@ export function saveRun(s: RunState | null): void {
   } catch {
     // Private browsing: the run still works, it just will not survive a reload.
   }
+}
+
+/**
+ * The plan being run, kept beside its clock.
+ *
+ * The clock alone is not enough to get back to a practice: adding a session or
+ * looking at another plan changes what the app would build today, and the hour
+ * already half done would have no way back in.
+ */
+const ACTIVE = 'swinglab.running';
+export interface ActiveRun { key: string; topic: string; practice: PracticeSession }
+
+export function startRun(run: ActiveRun): void {
+  try { localStorage.setItem(ACTIVE, JSON.stringify(run)); } catch { /* it runs, but only until closed */ }
+  saveRun(fresh(run.key, Date.now()));
+}
+
+export function activeRun(): ActiveRun | null {
+  try {
+    const run = JSON.parse(localStorage.getItem(ACTIVE) ?? 'null') as ActiveRun | null;
+    if (!run?.key || !Array.isArray(run.practice?.blocks)) return null;
+    const state = loadRun(run.key);
+    return state && !state.done ? run : null;
+  } catch {
+    return null;
+  }
+}
+
+export function endRun(): void {
+  saveRun(null);
+  try { localStorage.removeItem(ACTIVE); } catch { /* nothing stored */ }
+}
+
+/** A clock left running overnight measured the night. Stop it where it was. */
+const FORGOTTEN = 3 * 60 * 60 * 1000;
+export function pickUp(s: RunState, now: number): RunState {
+  if (s.done) return s;
+  if (s.since !== null && now - s.since > FORGOTTEN) return { ...s, since: now };
+  return resume(s, now);
 }

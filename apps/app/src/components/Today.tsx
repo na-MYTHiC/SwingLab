@@ -3,9 +3,10 @@ import { buttonFor, capital, headlineFor } from '../golf.js';
 import { groupOf, sessionGroups } from '../data.js';
 import { dayDate, plural } from '../format.js';
 import { useNav } from '../nav.js';
+import { activeRun } from '../runState.js';
 import { useStore } from '../store.js';
 import { AddFiles, Chevron } from './bits.js';
-import { Face, Pattern, Range, Thumb, type Group } from './Field.js';
+import { Face, Pattern, Range, StrikeThumb, Thumb, type Group } from './Field.js';
 
 const ABOUT_STRIKE = /^(strike-|low-smash|below-tour)/;
 /** Problems you can see in where the ball lands. */
@@ -37,7 +38,8 @@ export function Today() {
   }
 
   const mine = groups.find((g) => g.club === focus?.club);
-  const height = Math.round(Math.min(380, Math.max(230, window.innerHeight * 0.42)));
+  const height = Math.round(Math.min(380, Math.max(190, window.innerHeight * (window.innerHeight < 720 ? 0.32 : 0.42))));
+  const under = activeRun();
   const hits = last?.results.filter((r) => r.met).length ?? 0;
 
   return (
@@ -57,8 +59,13 @@ export function Today() {
               {focus?.confidence === 'low' && <p className="muted">An early sign. More shots would settle it.</p>}
               {headline.meanwhile && <p>{headline.meanwhile}</p>}
               <button type="button" className="button main" onClick={() => open({ name: 'plan' })}>
-                {buttonFor(headline)}
+                {under?.topic === headline.topic ? `Carry on with ${under.topic}` : buttonFor(headline)}
               </button>
+              {under && under.topic !== headline.topic && (
+                <button type="button" className="button" style={{ marginTop: 0 }} onClick={() => open({ name: 'run', resume: true })}>
+                  Carry on with {under.topic}
+                </button>
+              )}
             </section>
           ) : (
             <section className="lead">
@@ -95,7 +102,7 @@ export function Today() {
                   return (
                     <li key={`${f.id}${f.club}`}>
                       <button type="button" className="row" onClick={() => setFocus(f)}>
-                        <Thumb groups={g ? [g] : groups} />
+                        {g && ABOUT_STRIKE.test(f.id) ? <StrikeThumb shots={g.shots} /> : <Thumb groups={g ? [g] : groups} />}
                         <span className="grow">
                           <span className="title">{capital(topic)}</span>
                           <span className="sub">{say}</span>
