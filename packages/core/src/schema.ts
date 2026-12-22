@@ -162,9 +162,11 @@ export type ShotFlag =
   /**
    * So badly struck there is nothing to learn from it — a top or a shank
    * that travels a fraction of the club's normal distance. Excluded from
-   * everything, including the mishit rate, and only ever reported as a count.
+   * every average, and counted as a miss.
    */
   | 'unusable'
+  /** A deliberately soft swing. Not a miss, and not this club's full number. */
+  | 'partial'
   | 'incomplete-club-data'
   | 'incomplete-ball-data'
   | 'implausible';

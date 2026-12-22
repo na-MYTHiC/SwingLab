@@ -1,7 +1,7 @@
 import type { Club, Shot } from '../schema.js';
 import { compareClubs } from '../clubs.js';
 import { median, percentile } from '../stats/robust.js';
-import { markImplausible, markUnusable, usable } from '../stats/outliers.js';
+import { markImplausible, markMishits, markUnusable, usable } from '../stats/outliers.js';
 import { plural } from '../units.js';
 
 /**
@@ -90,6 +90,7 @@ export function scoringZone(sessions: { shots: Shot[] }[]): ScoringZone {
     const shots = s.shots.map((x) => ({ ...x, flags: [] as Shot['flags'] }));
     markImplausible(shots);
     markUnusable(shots);
+    markMishits(shots);
     return shots;
   });
   const pool = marked.flatMap((shots) => usable(shots)).filter(
@@ -116,7 +117,11 @@ export function scoringZone(sessions: { shots: Shot[] }[]): ScoringZone {
     if (shots.length < MIN_PER_CELL) continue;
     const [club, target] = key.split('@') as [Club, string];
     const t = Number(target);
-    const errors = shots.map((s) => (s.carry as number) - (s.targetDistance as number));
+    // A thin one says nothing about judging distance, but it still missed: it
+    // counts in how often the number was hit, and not in the bias.
+    const clean = shots.filter((s) => !s.flags.includes('mishit'));
+    const errors = (clean.length >= MIN_PER_CELL ? clean : shots)
+      .map((s) => (s.carry as number) - (s.targetDistance as number));
     const finishes = shots.map(finishYards).filter((v): v is number => v !== null);
     cells.push({
       club,

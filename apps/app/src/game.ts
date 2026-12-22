@@ -209,9 +209,12 @@ export function rankClub(c: BagClub): ClubRank {
   if (p.representativeCount < 10) {
     return { tier: 'Unranked', next: 'Bronze', progress: p.representativeCount / 10, why: `Hit ${10 - p.representativeCount} more to rank it` };
   }
+  // The pattern is good strikes only, so the bad ones are charged here: about
+  // three quarters of a stroke each, over the thirty-odd full swings in a round.
+  const wasted = Math.max(0, p.mishitRate - 0.05) * 25;
   const level = handicapFromPattern({
     sigmaSide: p.side.mad, sigmaCarry: p.carry.mad, carry: p.carry.median, biasSide: p.side.median,
-  }) - Math.max(0, 100 - p.carry.median) * 0.25;
+  }) - Math.max(0, 100 - p.carry.median) * 0.25 + wasted;
   if (!Number.isFinite(level)) return { tier: 'Unranked', next: 'Bronze', progress: 0, why: 'Not enough direction data' };
   const reached = STEPS.filter((s) => level <= s.at);
   const at = reached[reached.length - 1];
@@ -220,7 +223,7 @@ export function rankClub(c: BagClub): ClubRank {
   return {
     tier: at?.tier ?? 'Unranked', next: next?.tier ?? null,
     progress: next ? Math.max(0.03, Math.min(0.99, (from - level) / (from - next.at))) : 1,
-    why: next ? `Tighten it to reach ${next.tier}` : 'As tight as the tours',
+    why: next ? `${wasted >= 3 ? 'Cut out the bad strikes' : 'Tighten it'} to reach ${next.tier}` : 'As tight as the tours',
   };
 }
 

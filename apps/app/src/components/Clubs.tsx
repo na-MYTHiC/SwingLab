@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
-  buildClubProfiles, NO_CONDITIONS, tourRow, trackManIndices, type Club, type ClubProfile, type ClubYardage, type Shot,
+  buildClubProfiles, missPattern, NO_CONDITIONS, tourRow, trackManIndices, type Club, type MissPattern, type ClubProfile, type ClubYardage, type Shot,
 } from '@swinglab/core';
 import { groupOf } from '../data.js';
-import { capital, clubFor, clubName, idealsFor, sideways } from '../golf.js';
+import { capital, clubFor, clubName, idealsFor, missAdvice, sideways } from '../golf.js';
 import { dayDate, num, plural } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
@@ -148,7 +148,8 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
   const shot = shots.find((s) => s.id === picked) ?? null;
   const group = { ...groupOf(club, shots, p, null), focus: false };
   const o = group.outline;
-  const tm = trackManIndices(shots);
+  const misses = missPattern(shots);
+  const tm = trackManIndices(shots.filter((s) => s.flags.length === 0));
   const air = (sessionId ? readOf(sessionId) : latest)?.report.conditions ?? NO_CONDITIONS;
   const ideals = p && p.shotCount >= 5 ? idealsFor(p, air) : [];
   const bad = ideals.filter((i) => i.you < i.lo || i.you > i.hi).length;
@@ -168,7 +169,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
             </p>
           ) : drawn.length > 0 && (
             <p>
-              {o && !group.around ? `About 8 in 10 land in a patch ${Math.round(o.width)} yards wide and ${Math.round(o.depth)} deep. ` : ''}
+              {o && !group.around ? `About 8 in 10 good strikes land in a patch ${Math.round(o.width)} yards wide and ${Math.round(o.depth)} deep. ` : ''}
               <span className="muted">Tap a ball to see that shot.</span>
             </p>
           )}
@@ -186,7 +187,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
           <section className="panel" style={{ marginTop: 6 }}>
             <dl className="facts">
               <Fact label="Normally" value={y.typical} unit="yds" />
-              <Fact label="8 in 10 beat" value={y.plays} unit="yds" />
+              <Fact label="8 in 10 good ones beat" value={y.plays} unit="yds" />
               <Fact label="At its best" value={y.flushed} unit="yds" />
             </dl>
             <p style={{ marginTop: 14 }}>
@@ -197,6 +198,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
             </p>
           </section>
         )}
+        {misses && <Misses m={misses} club={club} />}
         {ideals.length > 0 && (
           <section className="section">
             <h2>You against the ideal</h2>
@@ -270,8 +272,9 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
                     <tr key={s.id} aria-selected={s.id === picked}>
                       <td>
                         {num(s.carry ?? NaN, 0)}
-                        {s.flags.includes('mishit') && <span className="muted"> mishit</span>}
-                        {(s.flags.includes('unusable') || s.flags.includes('implausible')) && <span className="muted"> left out</span>}
+                        {(s.flags.includes('mishit') || s.flags.includes('unusable')) && <span className="muted"> bad strike</span>}
+                        {s.flags.includes('partial') && <span className="muted"> soft swing</span>}
+                        {s.flags.includes('implausible') && <span className="muted"> misread</span>}
                       </td>
                       <td>{s.side === null ? '–' : sideways(s.side)}</td>
                       <td>{num(s.ballSpeed ?? NaN, 0)}</td>
@@ -286,6 +289,36 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
         </section>
       </div>
     </div>
+  );
+}
+
+/** Bad strikes and off-line good ones, side by side but never added together. */
+function Misses({ m, club }: { m: MissPattern; club: Club }) {
+  const rows: [string, number, number][] = [
+    ['Bad strikes', m.bad, m.total],
+    ['Good ones that missed right', m.right, m.good],
+    ['Good ones that missed left', m.left, m.good],
+    ...(m.short !== null && m.long !== null
+      ? [['Good ones that came up short', m.short, m.good], ['Good ones that went long', m.long, m.good]] as [string, number, number][] : []),
+  ];
+  const advice = missAdvice(m, club);
+  return (
+    <section className="section">
+      <h2>How you miss</h2>
+      <div className="panel">
+        <p>{m.on} of {m.good} good strikes finished on target, inside {m.window} yards either way.</p>
+        <ul className="misses">
+          {rows.filter(([, n], i) => i === 0 || n > 0).map(([label, n, of]) => (
+            <li key={label}>
+              <span>{label}</span><strong>{Math.round((n / of) * 100)}%<span className="sub">{n} of {of}</span></strong>
+              <Bar value={n / of} tone={n === 0 ? 'quiet' : 'accent'} />
+            </li>
+          ))}
+        </ul>
+        {advice.map((a) => <p key={a} style={{ marginTop: 12 }}>{a}</p>)}
+        <p className="sub" style={{ marginTop: 12 }}>Bad strikes count here and nowhere else. Your distances, spin and the rest use good strikes only, wherever they finish.</p>
+      </div>
+    </section>
   );
 }
 

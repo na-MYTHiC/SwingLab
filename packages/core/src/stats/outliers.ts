@@ -1,6 +1,6 @@
 import type { Shot } from '../schema.js';
 import { clubFamily } from '../clubs.js';
-import { median, percentile, pluck } from './robust.js';
+import { median, pluck } from './robust.js';
 
 /**
  * Mishit and implausible-value detection.
@@ -97,120 +97,140 @@ export function markImplausible(shots: Shot[]): void {
   }
 }
 
-/**
- * Flag mishits within each club group.
+/*
+ * What counts as a good strike.
  *
- * A shot is a mishit if its smash factor is well below the group's median, or
- * its carry is far short of the group median. Both tests are relative to the
- * player's own club group — an absolute smash threshold would flag every
- * wedge shot for every golfer, since wedges legitimately smash around 1.2.
+ * The question is only ever how well the ball was hit, never where it went. A
+ * pured 7-iron twenty yards right is a real shot with a real pattern behind
+ * it; a top that happens to finish on line is not. Filtering on "unusual for
+ * this session" got both wrong: it threw out flush shots that hooked and lost
+ * carry, and a rough day with enough bad ones made them the new normal.
  *
- * `madFloor` stops a very consistent group from having a near-zero MAD and
- * flagging perfectly good shots as outliers.
+ * So each shot is held up against the player's own good strikes. Smash factor
+ * says how much of the swing reached the ball. Carry catches what smash misses,
+ * a thin one that comes off hot and low, but only when the launch or the smash
+ * agrees and no big curve explains the lost yards. Coming up short is otherwise
+ * just the player's distance control, which is exactly what is being measured.
  */
+
+/** Below this share of a good strike, a shot was not struck well. */
+const STRUCK = 0.93;
+/** Wedge smash moves with loft and height on the face, so it gets more room. */
+const STRUCK_WEDGE = 0.9;
+const SHORT = 0.85;
+/** Finishing or curving this far off line, as a share of carry, costs yards by itself. */
+const OFFLINE = 0.12;
+/** A swing this much slower than normal was a choice, not a mistake. */
+const SOFT = 0.85;
+/** Fewer than this and there is no "normal" to hold a shot up against. */
+const MIN_GROUP = 4;
+
 /**
- * Flag shots there is nothing to learn from.
+ * The level of a player's good strikes: the middle of the tightest half.
  *
- * A topped 7-iron that goes 30 yards is not a data point about the player's
- * 7-iron. Its face angle, path and spin describe a collision, not a swing,
- * and leaving it in drags every median and inflates every spread — the
- * player already knows they topped it, and does not need it counted twice.
- *
- * Distinct from a mishit, which stays in the count because how often you
- * mis-strike is worth knowing. This is for shots where even that is not
- * informative: they are excluded everywhere and reported only as a number,
- * so nothing is hidden.
- *
- * The bar is deliberately extreme. Judged against the club's own median,
- * which is robust enough not to be dragged by the very shots being caught.
+ * Good ones cluster and bad ones scatter below, so the tightest half sits on
+ * the good ones until bad ones are the majority. A median starts sliding well
+ * before that. Ties go to the higher half.
  */
-export function markUnusable(shots: Shot[]): void {
-  const byClub = new Map<string, Shot[]>();
+function goodLevel(values: number[]): number {
+  if (values.length < MIN_GROUP) return Number.NaN;
+  const s = [...values].sort((a, b) => a - b);
+  const h = (s.length >> 1) + 1;
+  let from = 0;
+  let best = Infinity;
+  for (let i = 0; i + h <= s.length; i++) {
+    const width = (s[i + h - 1] as number) - (s[i] as number);
+    if (width <= best) { best = width; from = i; }
+  }
+  return median(s.slice(from, from + h));
+}
+
+interface Good { launch: number; smash: number; carry: number; club: number; ball: number; cut: number }
+
+function byClub(shots: Shot[], work: (group: Shot[], good: Good) => void): void {
+  const groups = new Map<string, Shot[]>();
   for (const shot of shots) {
     if (shot.flags.includes('implausible')) continue;
-    const list = byClub.get(shot.club) ?? [];
+    const list = groups.get(shot.club) ?? [];
     list.push(shot);
-    byClub.set(shot.club, list);
+    groups.set(shot.club, list);
   }
-
-  for (const [club, group] of byClub) {
-    if (clubFamily(club as Shot['club']) === 'putter') continue;
-    if (group.length < 6) continue;
-
-    const carries = pluck(group, (s) => s.carry);
-    const speeds = pluck(group, (s) => s.ballSpeed);
-    const carryMid = carries.length >= 6 ? median(carries) : Number.NaN;
-    const speedMid = speeds.length >= 6 ? median(speeds) : Number.NaN;
-
-    for (const shot of group) {
-      // Under half the club's normal carry, or under two thirds of its
-      // normal ball speed, is not a version of the shot — it is a different
-      // event. Either alone is enough; a shank keeps its ball speed and
-      // loses its distance, a top loses both.
-      const carryDead =
-        Number.isFinite(carryMid) && shot.carry !== null && shot.carry < carryMid * 0.5;
-      const speedDead =
-        Number.isFinite(speedMid) && shot.ballSpeed !== null && shot.ballSpeed < speedMid * 0.66;
-
-      if ((carryDead || speedDead) && !shot.flags.includes('unusable')) {
-        shot.flags.push('unusable');
-      }
-    }
+  for (const [club, group] of groups) {
+    const family = clubFamily(club as Shot['club']);
+    if (family === 'putter' || group.length < MIN_GROUP) continue;
+    // A shot played to a number carries what it was asked to, so it says
+    // nothing about how far this club goes.
+    const free = group.filter((s) => (s.targetDistance ?? null) === null);
+    work(group, {
+      launch: goodLevel(pluck(group, (s) => s.launchAngle)),
+      smash: goodLevel(pluck(group, (s) => s.smashFactor)),
+      carry: goodLevel(pluck(free, (s) => s.carry)),
+      club: goodLevel(pluck(free, (s) => s.clubSpeed)),
+      ball: goodLevel(pluck(free, (s) => s.ballSpeed)),
+      cut: family === 'wedge' ? STRUCK_WEDGE : STRUCK,
+    });
   }
 }
 
-export function markMishits(shots: Shot[], opts: { madFloor?: number } = {}): void {
-  const byClub = new Map<string, Shot[]>();
-  for (const shot of shots) {
-    if (shot.flags.includes('implausible') || shot.flags.includes('unusable')) continue;
-    const list = byClub.get(shot.club) ?? [];
-    list.push(shot);
-    byClub.set(shot.club, list);
-  }
+/** Under a share of a level; false when either is missing. */
+const under = (v: number | null, level: number, share: number) =>
+  v !== null && Number.isFinite(v) && Number.isFinite(level) && v < level * share;
 
-  for (const [club, group] of byClub) {
-    if (clubFamily(club as Shot['club']) === 'putter') continue;
-    // Below this, group statistics are not stable enough to judge an outlier.
-    if (group.length < 5) continue;
+/** Struck as well as this player strikes it; null when nobody measured. */
+const struck = (s: Shot, good: Good): boolean | null =>
+  (s.smashFactor === null || !Number.isFinite(good.smash) ? null : s.smashFactor >= good.smash * good.cut);
 
-    flagLowTail(group, (s) => s.smashFactor, opts.madFloor ?? 0.02);
-    flagLowTail(group, (s) => s.carry, opts.madFloor ?? 3);
-  }
-}
+/** Contact that shows in the flight: well off the usual launch, or a shade off the smash. */
+const mishandled = (s: Shot, good: Good): boolean => {
+  const hasLaunch = s.launchAngle !== null && Number.isFinite(good.launch) && good.launch > 0;
+  const hasSmash = s.smashFactor !== null && Number.isFinite(good.smash);
+  if (!hasLaunch && !hasSmash) return true;
+  return (hasLaunch && ((s.launchAngle as number) < good.launch * 0.72 || (s.launchAngle as number) > good.launch * 1.4))
+    || (hasSmash && (s.smashFactor as number) < good.smash * 0.965);
+};
+
+const wide = (s: Shot, good: Good): boolean => {
+  const carry = Math.max(s.carry ?? 0, Number.isFinite(good.carry) ? good.carry * 0.5 : 0);
+  return Math.max(Math.abs(s.side ?? 0), Math.abs(s.curve ?? 0)) > carry * OFFLINE;
+};
 
 /**
- * Flag the low tail using Tukey's lower fence rather than a MAD multiple.
+ * Flag tops, shanks and chunks: shots with nothing to say about the swing.
  *
- * Smash factor and carry are not symmetric. A golfer's good strikes cluster
- * near their ceiling while bad ones trail off below it, so the distribution
- * has a long low tail by nature. A symmetric spread measure reads that tail
- * as ordinary width and then flags a slice of it on every session — which
- * produced a 20% "mishit rate" for a player who was striking it perfectly
- * well, and a confident 2.6-shots-a-round claim off the back of it.
- *
- * The quartile fence is built for skewed data: it measures spread from the
- * middle half only, so a long tail widens the fence instead of being counted
- * as normal variation. `floor` keeps a very tight group from producing a
- * fence so narrow that ordinary shots fall outside it.
+ * Their face, path and spin describe a collision, so they are kept out of every
+ * average. They are still misses, and are counted as such. A deliberate soft
+ * swing is marked `partial` instead: also out of the averages, but not a miss.
  */
-function flagLowTail(
-  group: Shot[],
-  get: (s: Shot) => number | null,
-  floor: number,
-): void {
-  const values = pluck(group, get);
-  if (values.length < 5) return;
+export function markUnusable(shots: Shot[]): void {
+  byClub(shots, (group, good) => {
+    for (const s of group) {
+      const well = struck(s, good);
+      const goal = s.targetDistance ?? null;
+      if (goal === null && well !== false && under(s.clubSpeed, good.club, SOFT) && (well || !under(s.carry, good.carry, 0.5))) {
+        if (!s.flags.includes('partial')) s.flags.push('partial');
+        continue;
+      }
+      // A dead ball off a full swing is a dead ball, whatever the smash column says.
+      const slow = goal === null && under(s.ballSpeed, good.ball, 0.66);
+      const dead = under(s.carry, goal ?? good.carry, 0.5);
+      // Struck well and still half the distance is a snap hook: a real swing.
+      if (slow || (dead && !(well && wide(s, good))) || under(s.smashFactor, good.smash, 0.7)) {
+        if (!s.flags.includes('unusable')) s.flags.push('unusable');
+      }
+    }
+  });
+}
 
-  const q1 = percentile(values, 0.25);
-  const q3 = percentile(values, 0.75);
-  const iqr = Math.max(q3 - q1, floor);
-  const fence = q1 - 1.5 * iqr;
-
-  for (const shot of group) {
-    const v = get(shot);
-    if (v === null || !Number.isFinite(v)) continue;
-    if (v < fence && !shot.flags.includes('mishit')) shot.flags.push('mishit');
-  }
+/** Flag ordinary mishits: thin, heavy or off the end, but still a golf shot. */
+export function markMishits(shots: Shot[]): void {
+  byClub(shots, (group, good) => {
+    for (const s of group) {
+      if (s.flags.includes('unusable') || s.flags.includes('partial') || s.flags.includes('mishit')) continue;
+      const short = (s.targetDistance ?? null) === null && under(s.carry, good.carry, SHORT)
+        && !wide(s, good) && mishandled(s, good);
+      if (struck(s, good) === false || short) s.flags.push('mishit');
+    }
+  });
 }
 
 /** Shots usable for "what does this player typically do" statistics. */
@@ -219,6 +239,7 @@ export function representative(shots: Shot[]): Shot[] {
     (s) =>
       !s.flags.includes('implausible') &&
       !s.flags.includes('unusable') &&
+      !s.flags.includes('partial') &&
       !s.flags.includes('mishit'),
   );
 }
@@ -229,7 +250,7 @@ export function representative(shots: Shot[]): Shot[] {
  */
 export function usable(shots: Shot[]): Shot[] {
   return shots.filter(
-    (s) => !s.flags.includes('implausible') && !s.flags.includes('unusable'),
+    (s) => !s.flags.includes('implausible') && !s.flags.includes('unusable') && !s.flags.includes('partial'),
   );
 }
 

@@ -238,10 +238,15 @@ export const mishitRateRule: Rule = {
    * a major problem" and "8%, nothing to see" — and which one you get is
    * mostly luck. Twenty is the point where the number starts describing the
    * player rather than the sample.
+   *
+   * The exception is four or more and at least a quarter of them, which someone
+   * who mishits one in ten manages by chance about one session in fifteen. It
+   * goes out as an early sign, because a player who has just hit four shanks
+   * should not be told their worst problem is direction.
    */
-  minShots: 20,
+  minShots: 12,
   run({ profile }): Finding[] {
-    if (profile.shotCount < 20) return [];
+    if (profile.shotCount < 12 || (profile.shotCount < 20 && (profile.mishitCount < 4 || profile.mishitRate < 0.25))) return [];
     if (clubFamily(profile.club) === 'putter') return [];
     if (profile.mishitRate < 0.15) return [];
 
@@ -253,7 +258,7 @@ export const mishitRateRule: Rule = {
         confidence: confidenceFor(profile.shotCount),
         title: `About ${Math.round(profile.mishitRate * 100)}% of your ${profile.club} shots are badly struck`,
         detail:
-          `${profile.mishitCount} of ${profile.shotCount} shots fell well short of your own typical strike. ` +
+          `${profile.mishitCount} of ${profile.shotCount} shots were tops, shanks, or well short of your own good strike. ` +
           `On the course that is roughly one shot in ${Math.max(2, Math.round(1 / profile.mishitRate))} ` +
           `costing you a full result — usually a bigger scoring problem than anything in your averages.`,
         evidence: [

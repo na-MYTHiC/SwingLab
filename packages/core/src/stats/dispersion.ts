@@ -1,7 +1,7 @@
 import type { Club, Shot } from '../schema.js';
 import { compareClubs } from '../clubs.js';
 import { percentile, pluck, summarise, type Summary } from './robust.js';
-import { representative, usable } from './outliers.js';
+import { representative } from './outliers.js';
 
 /**
  * Per-club aggregates — the input to every diagnosis rule and every chart.
@@ -117,7 +117,9 @@ export interface DispersionEllipse {
 }
 
 export function buildClubProfile(club: Club, shots: Shot[]): ClubProfile {
-  const all = usable(shots);
+  // Every attempt at a full shot, tops and shanks included: leaving the worst
+  // ones out of the rate hid them from the one number they belong in.
+  const all = shots.filter((x) => !x.flags.includes('implausible') && !x.flags.includes('partial'));
   const rep = representative(shots);
   const mishits = all.length - rep.length;
 

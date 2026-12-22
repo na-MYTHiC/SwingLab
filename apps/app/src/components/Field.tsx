@@ -95,7 +95,7 @@ function Balls({ f, g, r, picked }: { f: Frame; g: Group; r: number; picked?: st
       {balls(g).map((s) => (
         <circle
           key={s.id}
-          className={`shot${s.flags.includes('mishit') ? ' odd' : ''}${picked === s.id ? ' picked' : ''}`}
+          className={`shot${s.flags.includes('mishit') || s.flags.includes('partial') ? ' odd' : ''}${picked === s.id ? ' picked' : ''}`}
           cx={X(f, s.side!)} cy={Y(f, up(g, s))} r={picked === s.id ? r + 3 : r}
         />
       ))}

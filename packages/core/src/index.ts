@@ -64,3 +64,5 @@ export {
 } from './diagnose/index.js';
 export type { Finding, Severity, Confidence, Evidence } from './diagnose/types.js';
 export { DRILLS, drill, type Drill } from './diagnose/drills.js';
+
+export { missPattern, type MissPattern, type BadStrike } from './analysis/misses.js';

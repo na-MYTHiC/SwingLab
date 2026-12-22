@@ -123,7 +123,7 @@ export function Scene({ groups, height, target, still = false, label }: {
               {g.shots.filter(plottable).slice(-40).map((s, i) => (
                 <path
                   key={s.id} d={path(s)} pathLength={1}
-                  className={`flight${s.flags.includes('mishit') ? ' poor' : ''}${still ? '' : ' fly'}`}
+                  className={`flight${s.flags.includes('mishit') || s.flags.includes('partial') ? ' poor' : ''}${still ? '' : ' fly'}`}
                   style={still ? undefined : { animationDelay: `${Math.min(900, i * 45)}ms` }}
                 />
               ))}

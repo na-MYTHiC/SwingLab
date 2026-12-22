@@ -47,6 +47,13 @@ function build(finding: Finding, profile: ClubProfile | undefined): Test | null 
     const floor = Math.round((best.target - 0.05) * 100) / 100;
     return name('Pure ten', `Smash Factor of ${floor.toFixed(2)} or better`, (s) => (s.smashFactor === null ? null : s.smashFactor >= floor));
   }
+  const smash = profile?.smashFactor.median ?? NaN;
+  if (id === 'high-mishit-rate' && Number.isFinite(smash)) {
+    // Solid contact and nothing else: their own good strike, less a shade.
+    const floor = Math.floor(smash * 0.95 * 100) / 100;
+    return name('Solid ten', `Smash Factor of ${floor.toFixed(2)} or better, wherever it goes`,
+      (s) => (s.smashFactor === null ? null : s.smashFactor >= floor));
+  }
   if (id === 'carry-inconsistent' || id === 'high-mishit-rate' || /inconsistent$|window-wide$/.test(id) && !/^face/.test(id) && !/^low-point/.test(id)) {
     if (!Number.isFinite(carry)) return null;
     const mid = Math.round(carry);
@@ -103,8 +110,9 @@ export function scoreChallenge(finding: Finding, profiles: ClubProfile[], shots:
   const t = build(finding, profiles.find((p) => p.club === finding.club));
   if (!t) return null;
   const judged = shots
-    .filter((s) => (t.club === null || s.club === t.club) && !s.flags.includes('implausible'))
-    .map(t.hit).filter((x): x is boolean => x !== null);
+    .filter((s) => (t.club === null || s.club === t.club) && !s.flags.includes('implausible') && !s.flags.includes('partial'))
+    // A top is a miss whatever the radar failed to read off it.
+    .map((s) => (s.flags.includes('unusable') ? false : t.hit(s))).filter((x): x is boolean => x !== null);
   if (judged.length < 6) return null;
   return Math.round((judged.filter(Boolean).length / judged.length) * TEN);
 }

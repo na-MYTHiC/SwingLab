@@ -68,10 +68,10 @@ describe('yardage book', () => {
     expect(seven.missYards).toBeLessThan(20);
   });
 
-  it('keeps mishits in the number, because the course does not discard them', () => {
+  it('keeps mishits out of the number, and leaves the good ones alone', () => {
     const good = Array(16).fill(165);
     const fat = [128, 131, 134, 137];
-    const shots = ladder('7i', [...good, ...fat]);
+    const shots = [...ladder('7i', good), ...fat.map((carry) => shot({ carry, ballSpeed: 99, smashFactor: 1.14 }))];
     markImplausible(shots);
     markUnusable(shots);
     markMishits(shots);
@@ -81,7 +81,8 @@ describe('yardage book', () => {
 
     const withMishits = buildYardageBook(shots).clubs.find((c) => c.club === '7i')!;
     const cleanOnly = buildYardageBook(ladder('7i', good)).clubs.find((c) => c.club === '7i')!;
-    expect(withMishits.plays).toBeLessThan(cleanOnly.plays);
+    expect(withMishits.plays).toBe(cleanOnly.plays);
+    expect(withMishits.typical).toBe(cleanOnly.typical);
   });
 
   it('drops rows the radar misread', () => {

@@ -6,7 +6,7 @@
  * one place. If a number is missing the engine's own title is used instead: a
  * plain sentence beats a clever one with a hole in it.
  */
-import { buildOptimals, type Club, type ClubProfile, type ClubYardage, type Conditions, type Finding } from '@swinglab/core';
+import { buildOptimals, type MissPattern, type Club, type ClubProfile, type ClubYardage, type Conditions, type Finding } from '@swinglab/core';
 
 /** `y` is the POOLED yardage entry for finding.club (the Clubs tab number), or null. */
 export interface Headline { say: string; topic: string; meanwhile: string }
@@ -31,7 +31,7 @@ const yds = (v: number) => `${n0(v)} ${Math.round(Math.abs(v)) === 1 ? 'yard' : 
 const inches = (v: number) => `${n1(v)} ${n1(v) === '1' ? 'inch' : 'inches'}`;
 
 const planOn = (y: ClubYardage | null) =>
-  y ? `Count on ${y.plays} until it tightens. Eight in ten go past that.` : 'Plan on your normal one, not your best one.';
+  y ? `Count on ${y.plays} until it tightens. Eight in ten good strikes go past that.` : 'Plan on your normal one, not your best one.';
 const aim = (y: ClubYardage | null) => (!y ? 'Keep your aim where it is for now.'
   : y.aimSide === 'straight' || Math.round(Math.abs(y.aimYards)) < 1 ? 'Aim straight. Your shots finish around the target.'
     : `Aim ${yds(y.aimYards)} ${y.aimSide} of the target until it changes.`);
@@ -94,9 +94,9 @@ export const HEADLINES: Record<string, Make> = {
     say: `Struck cleanly, your ${clubName(f.club)} would carry about ${n0(ev(f, 'Carry at tour strike'))} at the speed you swing now.`,
     topic: `${clubName(f.club)} strike`, meanwhile: NOT_HARDER,
   }),
-  'high-mishit-rate': (f, y) => ({
-    say: `With your ${clubName(f.club)}, ${n0(ev(f, 'Mishits'))} of ${n0(ev(f, 'Shots'))} shots fell well short of your normal one.`,
-    topic: `${clubName(f.club)} strike`, meanwhile: planOn(y),
+  'high-mishit-rate': (f) => ({
+    say: `With your ${clubName(f.club)}, ${n0(ev(f, 'Mishits'))} of ${n0(ev(f, 'Shots'))} shots were bad strikes.`,
+    topic: `${clubName(f.club)} strike`, meanwhile: EASY,
   }),
   'driver-negative-aoa': (f) => ({
     say: `You hit down on your driver by ${n1(ev(f, 'Attack angle'))}°.`,
@@ -194,7 +194,7 @@ export function clubFor(d: number, book: ClubYardage[]): string {
   }
   const clear = best.plays < d && best.typical <= d + 2 ? grass.find((c) => c.plays >= d) : undefined;
   // The normal carry is the middle shot, so say how short the rest can come.
-  return `${cap(name(best))}. It normally carries ${best.typical}${best.typical === d ? '' : ` (${off(best)})`}, and two in ten come up short of ${best.plays}.`
+  return `${cap(name(best))}. It normally carries ${best.typical}${best.typical === d ? '' : ` (${off(best)})`}, and two in ten good strikes come up short of ${best.plays}.`
     + (clear && clear.typical - d <= 20 ? ` If short is trouble, take ${name(clear)}.` : '');
 }
 
@@ -275,12 +275,15 @@ export function idealsFor(p: ClubProfile, conditions: Conditions): Ideal[] {
   }
   add({ key: 'sideSpread', label: 'Side spread, give or take', you: p.side.mad, lo: 0, hi: Math.max(3, p.carry.median * GOOD_SPREAD), unit: 'yds', dp: 0, spread: true });
   add({ key: 'impact', label: 'Strike, toe or heel', you: p.impactOffset.median, lo: -6, hi: 6, unit: 'mm', dp: 0, note: p.impactOffset.median > 6 ? 'Toward the toe.' : p.impactOffset.median < -6 ? 'Toward the heel.' : undefined });
+  if (p.mishitCount > 0 && p.shotCount >= 10) {
+    add({ key: 'badStrikes', label: 'Bad strikes', you: p.mishitRate * 100, lo: 0, hi: 10, unit: '%', dp: 0, spread: true });
+  }
   const off = (i: Ideal) => Math.max(0, i.lo - i.you, i.you - i.hi) / (i.hi - i.lo || 1);
   return out.sort((a, b) => off(b) - off(a));
 }
 
 const GAUGE: [RegExp, string][] = [
-  [/^carry-|^high-mishit/, 'carrySpread'], [/^dispersion|^face-incons/, 'sideSpread'], [/^face-/, 'faceToPath'], [/^path-/, 'clubPath'],
+  [/^carry-/, 'carrySpread'], [/^high-mishit/, 'badStrikes'], [/^dispersion|^face-incons/, 'sideSpread'], [/^face-/, 'faceToPath'], [/^path-/, 'clubPath'],
   [/^strike-(toe|heel)/, 'impact'], [/^low-smash|^below-tour|^strike-/, 'smashFactor'], [/aoa$/, 'attackAngle'],
   [/^spin/, 'spinRate'], [/^launch|^dynamic/, 'launchAngle'],
 ];
@@ -288,4 +291,35 @@ const GAUGE: [RegExp, string][] = [
 export function idealFor(f: Finding, ideals: Ideal[]): Ideal | null {
   const key = GAUGE.find(([re]) => re.test(f.id))?.[1];
   return ideals.find((i) => i.key === key) ?? null;
+}
+
+/** What a club's misses have in common, and the first thing to try. */
+export function missAdvice(m: MissPattern, c: Club): string[] {
+  const out: string[] = [];
+  const share = m.bad / m.total;
+  if (m.bad >= 2 && m.badKind) {
+    out.push({
+      heel: 'Most bad ones come off the heel, where shanks live. Set a second ball just outside yours and miss it. If you clip it, you are reaching.',
+      toe: 'Most bad ones come off the toe. Set a second ball just inside yours and miss it. If you clip it, you are pulling in.',
+      thin: c === 'Dr' ? 'Most bad ones come out thin. Keep your chest down until the ball has gone.'
+        : 'Most bad ones come out thin. Draw a line, play the ball on it, and brush the ground on the target side of the line.',
+      other: '',
+    }[m.badKind]);
+  } else if (share >= 0.2) {
+    out.push('Too many bad strikes to be luck. Swing at about 70% until eight in ten feel solid, then build back up.');
+  }
+  const more = Math.max(m.left, m.right);
+  const less = Math.min(m.left, m.right);
+  if (more >= 2 && more >= 2 * less) {
+    const way = m.right > m.left ? 'right' : 'left';
+    out.push(m.cause === 'curves' ? `Your good ones miss ${way} by curving there, so work on face to path, not aim.`
+      : m.cause === 'starts' ? `Your good ones miss ${way} by starting there. Check your aim first, then where the face points.`
+        : `Your good ones mostly miss ${way}.`);
+  } else if (m.left >= 2 && m.right >= 2) {
+    out.push('You miss both ways, so moving your aim will not help. The start line is the job.');
+  }
+  if (m.short !== null && m.long !== null && m.short >= 2 && m.short >= 2 * m.long) {
+    out.push('Good strikes that miss long or short mostly come up short. Take one more club.');
+  }
+  return out;
 }

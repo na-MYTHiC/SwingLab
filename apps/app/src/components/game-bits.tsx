@@ -113,7 +113,7 @@ export function Gauge({ label, you, lo, hi, unit, dp, note, spread = false }: {
   const near = !inside && Math.min(Math.abs(you - lo), Math.abs(you - hi)) <= (hi - lo) * 0.5;
   const tone = inside ? 'good' : near ? 'caution' : 'bad';
   const show = (v: number) => `${v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
-  const u = unit === '°' ? '°' : unit && ` ${unit}`;
+  const u = unit === '°' || unit === '%' ? unit : unit && ` ${unit}`;
   return (
     <div className={`gauge ${tone}`}>
       <div className="gauge-top">

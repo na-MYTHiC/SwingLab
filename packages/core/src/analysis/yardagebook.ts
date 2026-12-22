@@ -1,7 +1,7 @@
 import type { Club, Shot } from '../schema.js';
 import { CLUB_ORDER, clubRank, compareClubs } from '../clubs.js';
 import { median, percentile, pluck } from '../stats/robust.js';
-import { usable } from '../stats/outliers.js';
+import { representative } from '../stats/outliers.js';
 import { toReference, type Conditions } from '../benchmarks/conditions.js';
 import { plural } from '../units.js';
 
@@ -26,11 +26,10 @@ import { plural } from '../units.js';
  * Neither needs a better swing to fix, which is why this file exists. It is
  * the only part of the app that pays off on the very next round.
  *
- * Deliberately built from `usable()` rather than `representative()`. Every
- * other statistic here drops mishits, because a mishit does not describe how
- * a player swings. A yardage book is the exception: on the course there is no
- * discard pile, and a club whose bad ones come up fifteen yards short is a
- * club that plays shorter. Only rows the radar misread are removed.
+ * Built from well-struck shots. A chunk cannot be clubbed for: letting two of
+ * them into ten shots moved the number a whole club without telling the player
+ * anything they could aim with. How often the bad ones come is reported beside
+ * it, as a rate, where it can be worked on.
  */
 
 export type MissSide = 'left' | 'right' | 'straight';
@@ -161,7 +160,7 @@ export function buildYardageBook(
   shots: Shot[],
   conditions?: Conditions | null,
 ): YardageBook {
-  const pool = usable(shots).filter((s) => s.carry !== null && Number.isFinite(s.carry));
+  const pool = representative(shots).filter((s) => s.carry !== null && Number.isFinite(s.carry));
 
   const byClub = new Map<Club, Shot[]>();
   for (const shot of pool) {
@@ -184,7 +183,11 @@ export function buildYardageBook(
       continue;
     }
 
-    const notFullSwing = playedToANumber(rows, carries);
+    // Judged on every swing: once the softer ones are gone, a ladder of wedge
+    // distances can look like one tidy club.
+    const soft = shots.filter((s) => s.club === club && s.flags.includes('partial')).length;
+    const notFullSwing = playedToANumber(rows, carries)
+      ?? (soft > rows.length / 3 ? 'hit to several distances, so it has no single full-swing number' : null);
     if (notFullSwing) {
       omitted.push({ club, reason: notFullSwing });
       continue;

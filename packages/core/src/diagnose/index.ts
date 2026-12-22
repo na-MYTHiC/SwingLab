@@ -269,7 +269,7 @@ function dataNotes(session: ShotSession): string[] {
   const excluded = shots.filter((s) => s.flags.includes('mishit')).length;
   if (excluded > 0) {
     notes.push(
-      `${excluded} shot${excluded === 1 ? ' was' : 's were'} well outside your normal pattern ` +
+      `${excluded} shot${excluded === 1 ? ' was' : 's were'} struck well below your own good ones ` +
       `and ${excluded === 1 ? 'is' : 'are'} excluded from the medians, but still counted in how ` +
       `often a bad one shows up.`,
     );
