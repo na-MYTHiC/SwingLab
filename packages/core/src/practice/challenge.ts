@@ -61,7 +61,7 @@ function build(finding: Finding, profile: ClubProfile | undefined): Test | null 
     return name('Same number ten', `Carry between ${mid - gap} and ${mid + gap}`, (s) => within(s.carry, mid - gap, mid + gap),
       'Full routine every ball. No second tries.');
   }
-  if (id === 'dispersion-wide') {
+  if (id === 'dispersion-wide' || id === 'aim-off') {
     if (!Number.isFinite(carry)) return null;
     const gate = Math.max(5, Math.round(carry * 0.06));
     return name('Gate ten', `Side within ${gate} yards of the line, left or right`, (s) => within(s.side, -gate, gate));

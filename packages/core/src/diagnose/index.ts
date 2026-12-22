@@ -30,7 +30,7 @@ import {
 import { faceConsistencyRule, faceToPathRule, pathRule } from './rules-dplane.js';
 import {
   dynamicLoftConsistencyRule,
-  lateralDispersionRule,
+  lateralDispersionRule, aimRule,
   launchWindowRule,
   spinConsistencyRule,
   speedAdjustedEfficiencyRule,
@@ -64,7 +64,7 @@ const PER_CLUB_RULES: Rule[] = [
   dynamicLoftConsistencyRule,
   launchWindowRule,
   spinConsistencyRule,
-  lateralDispersionRule,
+  lateralDispersionRule, aimRule,
   speedAdjustedEfficiencyRule,
 ];
 
@@ -481,9 +481,6 @@ export function diagnoseSession(
   const discardedShots = discarded(session.shots);
   const wasted = badStrikes(session.shots);
   const unreadableShots = unreadable(session.shots);
-  const unusableRate = session.shots.length > 0
-    ? (wasted.length / session.shots.length) * 100
-    : null;
 
   const report: SessionReport = {
     sessionId: session.id,
@@ -516,8 +513,6 @@ export function diagnoseSession(
     practicePlan: buildPracticePlan(rootFindings, maxDrills),
     practice: prescribePractice(rootFindings, profiles, {
       duration: practiceDuration,
-      strikeQuality: strike.total >= 10 ? strike.qualityShare * 100 : null,
-      unusableRate,
     }),
   };
 
@@ -551,7 +546,9 @@ export function diagnoseSession(
    * the thirty-two that flew would quietly shrink it.
    */
   const readable = session.shots.length - unreadableShots.length;
-  const blowUpRate = readable > 0 ? wasted.length / readable : null;
+  // A thin or heavy one still flew, so it counts half of a top.
+  const poor = session.shots.filter((s) => s.flags.includes('mishit')).length;
+  const blowUpRate = readable > 0 ? (wasted.length + poor / 2) / readable : null;
   report.handicap = estimateHandicapAcrossBag(profiles, report.strike, blowUpRate);
   /*
    * Green rate across every club with enough shots, weighted the same way.

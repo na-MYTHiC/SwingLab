@@ -138,7 +138,11 @@ export function estimateHandicapAcrossBag(
 }
 
 /** Full swings in a round where a duff costs a stroke: tee shots and approaches. */
-const FULL_SWINGS_PER_ROUND = 14;
+const FULL_SWINGS_PER_ROUND = 34;
+/** Everybody has a few, and the scale's own players did too. */
+const USUAL_BLOW_UPS = 0.03;
+/** Better than any pattern worth believing; tighter than this is a small sample. */
+const BEST = -6;
 /** What one of them costs when it does not come off. */
 const STROKES_PER_BLOW_UP = 0.75;
 
@@ -168,7 +172,7 @@ function buildCaveat(
   }
   if (blowUpRate !== null && blowUpRate > 0.02) {
     parts.push(
-      `${(blowUpRate * 100).toFixed(1)}% of the session was topped or duffed, which the ` +
+      `${(blowUpRate * 100).toFixed(1)}% of the session was lost to bad strikes, which the ` +
       `pattern cannot see and a scorecard certainly can.`,
     );
   }
@@ -206,7 +210,8 @@ export function estimateHandicap(
   const pct = radialPercent(spread);
   if (!Number.isFinite(pct)) return null;
 
-  let handicap = handicapFromPattern(spread);
+  // Floored before the penalties, or a very tight pattern would hide any number of tops.
+  let handicap = Math.max(BEST, handicapFromPattern(spread));
 
   /*
    * One adjustment, and a small one. The pattern already carries almost all
@@ -226,16 +231,15 @@ export function estimateHandicap(
    * that flew. From 175 yards a duff that travels 50 leaves the player 125 out
    * having spent a stroke, where the normal shot would have left a putt —
    * about three-quarters of a stroke gone, and more once the recovery is
-   * counted. A round holds roughly fourteen swings where that can happen.
+   * counted. A round holds about thirty-four full swings, as in `diagnose/cost.ts`.
    *
    * Handicap is strokes over the rating, so strokes per round converts to
    * handicap strokes about one for one. At 8.6% of a session topped that is
-   * a full stroke a round, which is on its own the difference between single
-   * figures and not.
+   * about a stroke and a half a round.
    */
-  const blowUpPenalty = blowUpRate !== null ? blowUpRate * FULL_SWINGS_PER_ROUND * STROKES_PER_BLOW_UP : 0;
+  const blowUpPenalty = blowUpRate !== null ? Math.max(0, blowUpRate - USUAL_BLOW_UPS) * FULL_SWINGS_PER_ROUND * STROKES_PER_BLOW_UP : 0;
   handicap += blowUpPenalty;
-  handicap = Math.max(-6, Math.min(SCALE_FLOOR_HANDICAP + 6, handicap));
+  handicap = Math.max(BEST, Math.min(SCALE_FLOOR_HANDICAP + 6, handicap));
 
   /*
    * The band has to be wide enough to contain the disagreement between the

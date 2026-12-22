@@ -61,6 +61,16 @@ export const CAUSAL_LINKS: CausalLink[] = [
   { cause: 'strike-heel-biased', effect: 'carry-inconsistent', strength: 0.4 },
   { cause: 'strike-heel-biased', effect: 'face-open-to-path', strength: 0.3 },
 
+  { cause: 'strike-toe-biased', effect: 'high-mishit-rate', strength: 0.6 },
+  { cause: 'strike-heel-biased', effect: 'high-mishit-rate', strength: 0.6 },
+
+  // --- The same width seen at the ground and at the ball.
+  { cause: 'face-inconsistent', effect: 'dispersion-wide', strength: 0.7 },
+  // --- Loft is launch, and launch is distance.
+  { cause: 'dynamic-loft-inconsistent', effect: 'launch-window-wide', strength: 0.8 },
+  { cause: 'dynamic-loft-inconsistent', effect: 'carry-inconsistent', strength: 0.6 },
+  { cause: 'launch-window-wide', effect: 'carry-inconsistent', strength: 0.5 },
+
   // --- Path sets the frame the face is measured against.
   { cause: 'path-out-to-in', effect: 'face-open-to-path', strength: 0.5 },
   { cause: 'path-in-to-out', effect: 'face-closed-to-path', strength: 0.5 },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { career, levelOf, titleFor, weekRun, type Facts } from './game.js';
+import { career, levelOf, rankClub, titleFor, weekRun, type Facts } from './game.js';
 
 const fact = (over: Partial<Facts>): Facts => ({ id: 'a', day: '2026-06-01', shots: 40, score: 70, earned: [], hits: 0, clubs: {}, ...over });
 const NOW = new Date(2026, 5, 10);
@@ -54,5 +54,15 @@ describe('week run', () => {
   it('counts Monday to Sunday as one week', () => {
     expect(weekRun(['2026-06-08', '2026-06-14'], '2026-06-14').weeks).toBe(1);
     expect(weekRun(['2026-06-07', '2026-06-08'], '2026-06-08').weeks).toBe(2);
+  });
+});
+
+describe('club rank', () => {
+  it('never calls a club Tour when one shot in four is a shank, however tight the rest', () => {
+    const club = (mishitRate: number) => ({ profile: {
+      representativeCount: 24, mishitRate, side: { mad: 2, median: 0 }, carry: { mad: 2, median: 150 },
+    } }) as unknown as Parameters<typeof rankClub>[0];
+    expect(rankClub(club(0)).tier).toBe('Tour');
+    expect(rankClub(club(0.27)).tier).not.toBe('Tour');
   });
 });

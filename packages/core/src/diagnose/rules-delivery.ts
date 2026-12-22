@@ -191,6 +191,46 @@ export const lateralDispersionRule: Rule = {
 };
 
 /**
+ * Straight, but in the wrong place.
+ *
+ * A pattern that sits off line without curving there is usually pointed there.
+ * It hides from every delivery rule, because relative to where the player is
+ * standing nothing is wrong, and it is the cheapest fault in golf to fix.
+ */
+export const aimRule: Rule = {
+  id: 'aim',
+  minShots: 10,
+  run({ profile }): Finding[] {
+    const { side, curve, carry } = profile;
+    if (side.n < 10 || !Number.isFinite(curve.median) || !(carry.median > 0)) return [];
+    const off = Math.abs(side.median);
+    const noise = (1.25 * side.mad) / Math.sqrt(side.n);
+    if (off < Math.max(5, carry.median * 0.035) || off < 2.5 * noise) return [];
+    // Most of the miss has to be there from the start.
+    if (Math.sign(curve.median) === Math.sign(side.median) && Math.abs(curve.median) > off * 0.35) return [];
+    if (Number.isFinite(profile.faceToPath.median) && Math.abs(profile.faceToPath.median) >= 2) return [];
+    return [
+      {
+        id: 'aim-off',
+        club: profile.club,
+        severity: off >= carry.median * 0.07 ? 'major' : 'minor',
+        confidence: confidenceFor(side.n),
+        title: `Your ${profile.club} goes straight, but ${round(off, 0)} yards ${side.median > 0 ? 'right' : 'left'}`,
+        detail:
+          `Half your shots finish more than ${round(off, 0)} yards ${side.median > 0 ? 'right' : 'left'}, and they start ` +
+          `there rather than curving there. That is usually where you are pointed, not how you swing.`,
+        evidence: [
+          { label: 'Off line', value: round(side.median, 0), unit: 'yds', reference: 0 },
+          { label: 'Curve', value: round(curve.median, 0), unit: 'yds' },
+          { label: 'Shots', value: side.n, unit: '' },
+        ],
+        drills: ['aim-reset', 'target-window'],
+      },
+    ];
+  },
+};
+
+/**
  * Strike efficiency against tour, adjusted for the player's own club speed.
  *
  * The comparison most launch monitor apps get wrong. A player swinging a

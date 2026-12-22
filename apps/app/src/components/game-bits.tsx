@@ -125,7 +125,7 @@ export function Gauge({ label, you, lo, hi, unit, dp, note, spread = false }: {
         <span className="gauge-mark" style={{ left: `${at(you)}%` }} />
       </div>
       <p className="sub">
-        {inside ? 'Ideal' : you < lo ? `${show(lo - you)}${u} under` : `${show(you - hi)}${u} over`}. {spread ? <>Aim for {show(hi)}{u} or less.</> : <>Aim for {show(lo)} to {show(hi)}{u}.</>}{note ? ` ${note}` : ''}
+        {label === 'Middle of your pattern' && !inside ? `${show(Math.abs(you))}${u} ${you < 0 ? 'left' : 'right'}. Aim to be within ${show(hi)}${u} of the target line.` : <>{inside ? 'Ideal' : you < lo ? `${show(lo - you)}${u} under` : `${show(you - hi)}${u} over`}. {spread ? <>Aim for {show(hi)}{u} or less.</> : <>Aim for {show(lo)} to {show(hi)}{u}.</>}{note ? ` ${note}` : ''}</>}
       </p>
     </div>
   );

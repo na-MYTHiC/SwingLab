@@ -42,7 +42,8 @@ describe('practice prescriptions from a range session', () => {
   });
 
   it('orders blocks so a change is built before it is measured', () => {
-    const stages = r.practice.blocks.map((b) => b.mode.stage);
+    // The recorded set is pinned last whatever mode it runs in.
+    const stages = r.practice.blocks.slice(0, -1).map((b) => b.mode.stage);
     const rank = { build: 0, vary: 1, measure: 2, play: 3 };
     for (let i = 1; i < stages.length; i++) {
       expect(rank[stages[i]!]).toBeGreaterThanOrEqual(rank[stages[i - 1]!]);

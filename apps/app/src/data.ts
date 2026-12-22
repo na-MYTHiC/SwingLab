@@ -83,9 +83,6 @@ export function planFor(report: SessionReport, focus: Finding | null, duration: 
     : report.profiles;
   const plan = prescribePractice(focus ? [focus] : [], profiles, {
     duration,
-    strikeQuality: report.strike.total >= 10 ? report.strike.qualityShare * 100 : null,
-    unusableRate: report.shotCount
-      ? ((report.discardedCount - report.unreadableCount) / report.shotCount) * 100 : null,
   });
   return plan;
 }

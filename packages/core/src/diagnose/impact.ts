@@ -96,6 +96,8 @@ const MODELS: Record<string, ImpactModel> = {
   'target-distance-spread': { courseStrokes: 1.5, simPoints: 22, speed: 'weeks' },
   'weak-target-distance': { courseStrokes: 0.7, simPoints: 10, speed: 'weeks' },
 
+  'aim-off': { courseStrokes: 1.0, simPoints: 6, speed: 'immediate' },
+
   // --- Direction. Real, but smaller than most golfers assume. ---------
   'face-inconsistent': { courseStrokes: 1.4, simPoints: 10, speed: 'weeks' },
   'face-open-to-path': { courseStrokes: 1.2, simPoints: 8, speed: 'weeks' },

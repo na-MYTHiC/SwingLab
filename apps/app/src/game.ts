@@ -195,8 +195,9 @@ export function career(facts: Facts[], logs: Log[], now = new Date()): Career {
 export type Tier = 'Unranked' | 'Bronze' | 'Silver' | 'Gold' | 'Tour';
 export interface ClubRank { tier: Tier; next: Tier | null; progress: number; why: string }
 
+const TOUR = -2;
 const STEPS: { tier: Tier; at: number }[] = [
-  { tier: 'Bronze', at: 22 }, { tier: 'Silver', at: 13 }, { tier: 'Gold', at: 5 }, { tier: 'Tour', at: -2 },
+  { tier: 'Bronze', at: 22 }, { tier: 'Silver', at: 13 }, { tier: 'Gold', at: 5 }, { tier: 'Tour', at: TOUR },
 ];
 
 /**
@@ -212,9 +213,10 @@ export function rankClub(c: BagClub): ClubRank {
   // The pattern is good strikes only, so the bad ones are charged here: about
   // three quarters of a stroke each, over the thirty-odd full swings in a round.
   const wasted = Math.max(0, p.mishitRate - 0.05) * 25;
-  const level = handicapFromPattern({
+  // No better than Tour before that, or a tight enough pattern would hide any number of them.
+  const level = Math.max(TOUR, handicapFromPattern({
     sigmaSide: p.side.mad, sigmaCarry: p.carry.mad, carry: p.carry.median, biasSide: p.side.median,
-  }) - Math.max(0, 100 - p.carry.median) * 0.25 + wasted;
+  }) - Math.max(0, 100 - p.carry.median) * 0.25) + wasted;
   if (!Number.isFinite(level)) return { tier: 'Unranked', next: 'Bronze', progress: 0, why: 'Not enough direction data' };
   const reached = STEPS.filter((s) => level <= s.at);
   const at = reached[reached.length - 1];

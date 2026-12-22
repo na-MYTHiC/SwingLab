@@ -115,7 +115,9 @@ export const carryConsistencyRule: Rule = {
      * so a tour-level player was told their carry was unpredictable. 6.5% is
      * roughly a 5 handicap on the same scale and 9.5% roughly an 18.
      */
-    if (relative < 0.065) return [];
+    // A narrower spread is worth raising once the shots show one thing behind it,
+    // because then there is something to practise. Still wider than tour.
+    if (relative < (profile.why.distance === null ? 0.065 : 0.055)) return [];
 
     return [
       {

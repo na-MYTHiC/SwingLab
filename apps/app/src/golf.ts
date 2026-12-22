@@ -72,6 +72,10 @@ export const HEADLINES: Record<string, Make> = {
     say: `Your ${clubName(f.club)} finishes anywhere from ${way(ev(f, 'Widest left'), 'right', 'left')} to ${way(ev(f, 'Widest right'), 'right', 'left')}.`,
     topic: `${clubName(f.club)} direction`, meanwhile: aim(y),
   }),
+  'aim-off': (f, y) => ({
+    say: `Your ${clubName(f.club)} flies straight, but ${n0(ev(f, 'Off line'))} yards ${ev(f, 'Off line') > 0 ? 'right' : 'left'}.`,
+    topic: `${clubName(f.club)} aim`, meanwhile: 'Lay a club along your toes, step behind it and see where it points.',
+  }),
   'face-open-to-path': face('open', 'fades or slices'),
   'face-closed-to-path': face('closed', 'draws or hooks'),
   'path-out-to-in': path('from out to in'),
@@ -236,7 +240,7 @@ export function blockTitle(b: { id: string; title: string; club: Club | null; ta
   const says: [string, string][] = [
     ['strike-', `Find the middle of the ${c}`], ['smash-', `Find the middle of the ${c}`],
     ['efficiency-', `Find the middle of the ${c}`], ['distance-', `Carry the ${c} the same every time`],
-    ['dispersion-', `Narrow the ${c} pattern`], ['aoa-', `Hit down on the ${c}`],
+    ['dispersion-', `Narrow the ${c} pattern`], ['aim-', `Fix your ${c} aim`], ['aoa-', `Hit down on the ${c}`],
     ['delivery-', `Fly the ${c} the same every time`], ['spin-low-', `Put spin back on the ${c}`],
     ['spin-high-', `Take spin off the ${c}`], ['lowpoint-', `Hit ball first with the ${c}`],
     ['face-', `Start the ${c} on line`], ['f2p-', `Square the ${c} face`], ['path-', `Straighten the ${c} path`],
@@ -274,6 +278,8 @@ export function idealsFor(p: ClubProfile, conditions: Conditions): Ideal[] {
     add({ key: 'carrySpread', label: 'Distance spread, give or take', you: p.carry.mad, lo: 0, hi: Math.max(3, p.carry.median * GOOD_SPREAD), unit: 'yds', dp: 0, spread: true });
   }
   add({ key: 'sideSpread', label: 'Side spread, give or take', you: p.side.mad, lo: 0, hi: Math.max(3, p.carry.median * GOOD_SPREAD), unit: 'yds', dp: 0, spread: true });
+  const line = Math.max(4, Math.round(p.carry.median * 0.03));
+  add({ key: 'offLine', label: 'Middle of your pattern', you: p.side.median, lo: -line, hi: line, unit: 'yds', dp: 0 });
   add({ key: 'impact', label: 'Strike, toe or heel', you: p.impactOffset.median, lo: -6, hi: 6, unit: 'mm', dp: 0, note: p.impactOffset.median > 6 ? 'Toward the toe.' : p.impactOffset.median < -6 ? 'Toward the heel.' : undefined });
   if (p.mishitCount > 0 && p.shotCount >= 10) {
     add({ key: 'badStrikes', label: 'Bad strikes', you: p.mishitRate * 100, lo: 0, hi: 10, unit: '%', dp: 0, spread: true });
@@ -283,7 +289,7 @@ export function idealsFor(p: ClubProfile, conditions: Conditions): Ideal[] {
 }
 
 const GAUGE: [RegExp, string][] = [
-  [/^carry-/, 'carrySpread'], [/^high-mishit/, 'badStrikes'], [/^dispersion|^face-incons/, 'sideSpread'], [/^face-/, 'faceToPath'], [/^path-/, 'clubPath'],
+  [/^aim-/, 'offLine'], [/^carry-/, 'carrySpread'], [/^high-mishit/, 'badStrikes'], [/^dispersion|^face-incons/, 'sideSpread'], [/^face-/, 'faceToPath'], [/^path-/, 'clubPath'],
   [/^strike-(toe|heel)/, 'impact'], [/^low-smash|^below-tour|^strike-/, 'smashFactor'], [/aoa$/, 'attackAngle'],
   [/^spin/, 'spinRate'], [/^launch|^dynamic/, 'launchAngle'],
 ];
@@ -299,11 +305,11 @@ export function missAdvice(m: MissPattern, c: Club): string[] {
   const share = m.bad / m.total;
   if (m.bad >= 2 && m.badKind) {
     out.push({
-      heel: 'Most bad ones come off the heel, where shanks live. Set a second ball just outside yours and miss it. If you clip it, you are reaching.',
-      toe: 'Most bad ones come off the toe. Set a second ball just inside yours and miss it. If you clip it, you are pulling in.',
+      heel: 'Most bad ones come off the heel, where shanks live. Put a rolled-up sock just outside the toe of the club and miss it. If you clip it, you are reaching.',
+      toe: 'Most bad ones come off the toe. Put a rolled-up sock just inside the heel of the club and miss it. If you clip it, you are pulling in.',
       thin: c === 'Dr' ? 'Most bad ones come out thin. Keep your chest down until the ball has gone.'
         : 'Most bad ones come out thin. Draw a line, play the ball on it, and brush the ground on the target side of the line.',
-      other: '',
+      fat: 'Most bad ones are heavy. Draw a line, play the ball on the target side of it, and brush the ground past the line.',
     }[m.badKind]);
   } else if (share >= 0.2) {
     out.push('Too many bad strikes to be luck. Swing at about 70% until eight in ten feel solid, then build back up.');

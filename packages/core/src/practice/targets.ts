@@ -33,7 +33,19 @@ export type TargetMetric =
   | 'faceSpread'
   | 'lowPointSpread'
   | 'smashFactor'
-  | 'unusableRate';
+  | 'unusableRate'
+  | 'badStrikes'
+  | 'strikeBias'
+  | 'strikeSpread'
+  | 'lowPoint'
+  | 'hitUp'
+  | 'hitDown'
+  | 'curveBias'
+  | 'pathBias'
+  | 'sideBias'
+  | 'launchSpread'
+  | 'spinHigh'
+  | 'spinLow';
 
 export interface PracticeTarget {
   id: string;
@@ -114,6 +126,60 @@ const METRICS: Record<TargetMetric, MetricSpec> = {
   smashFactor: {
     label: 'Strike efficiency', unit: '', dp: 3, comparator: 'at-least',
     read: (p) => (p && p.smashFactor.n >= 8 ? finite(p.smashFactor.median) : null),
+  },
+  badStrikes: {
+    label: 'Bad strikes', unit: '%', dp: 0, comparator: 'at-most', min: 0, max: 100,
+    phrase: (club, v, u) => `No more than ${v}${u} bad strikes with the ${club}`,
+    read: (p) => (p && p.shotCount >= 10 ? p.mishitRate * 100 : null),
+  },
+  strikeBias: {
+    label: 'Off the middle', unit: 'mm', dp: 0, comparator: 'at-most', min: 0,
+    phrase: (club, v, u) => `Normal ${club} strike within ${v}${u} of the middle`,
+    read: (p) => (p && p.impactOffset.n >= 6 ? finite(Math.abs(p.impactOffset.median)) : null),
+  },
+  strikeSpread: {
+    label: 'Strike spread', unit: 'mm', dp: 0, comparator: 'at-most', min: 0,
+    read: (p) => (p && p.impactOffset.n >= 8 ? finite(p.impactOffset.mad) : null),
+  },
+  lowPoint: {
+    label: 'Low Point', unit: 'in', dp: 1, comparator: 'at-least',
+    phrase: (club, v, u) => (v < 0 ? `Low Point with the ${club} no more than ${-v}${u} behind the ball` : `Low Point with the ${club} at least ${v}${u} past the ball`),
+    read: (p) => (p && p.lowPointDistance.n >= 6 ? finite(p.lowPointDistance.median) : null),
+  },
+  hitUp: {
+    label: 'Attack Angle', unit: '°', dp: 1, comparator: 'at-least',
+    read: (p) => (p && p.attackAngle.n >= 6 ? finite(p.attackAngle.median) : null),
+  },
+  hitDown: {
+    label: 'Attack Angle', unit: '°', dp: 1, comparator: 'at-most',
+    read: (p) => (p && p.attackAngle.n >= 6 ? finite(p.attackAngle.median) : null),
+  },
+  curveBias: {
+    label: 'Face To Path', unit: '°', dp: 1, comparator: 'at-most', min: 0,
+    phrase: (club, v, u) => `Normal Face To Path with the ${club} within ${v}${u} of square`,
+    read: (p) => (p && p.faceToPath.n >= 6 ? finite(Math.abs(p.faceToPath.median)) : null),
+  },
+  pathBias: {
+    label: 'Club Path', unit: '°', dp: 1, comparator: 'at-most', min: 0,
+    phrase: (club, v, u) => `Normal Club Path with the ${club} within ${v}${u} of straight`,
+    read: (p) => (p && p.clubPath.n >= 6 ? finite(Math.abs(p.clubPath.median)) : null),
+  },
+  sideBias: {
+    label: 'Off line', unit: ' yds', dp: 0, comparator: 'at-most', min: 0,
+    phrase: (club, v, u) => `Middle of your ${club} pattern within ${v}${u} of the target line`,
+    read: (p) => (p && p.side.n >= 8 ? finite(Math.abs(p.side.median)) : null),
+  },
+  launchSpread: {
+    label: 'Launch spread', unit: '°', dp: 1, comparator: 'at-most', min: 0,
+    read: (p) => (p && p.launchAngle.n >= 8 ? finite(p.launchAngle.mad) : null),
+  },
+  spinHigh: {
+    label: 'Spin', unit: ' rpm', dp: -2, comparator: 'at-most', min: 0,
+    read: (p) => (p && p.spinRate.n >= 6 ? finite(p.spinRate.median) : null),
+  },
+  spinLow: {
+    label: 'Spin', unit: ' rpm', dp: -2, comparator: 'at-least', min: 0,
+    read: (p) => (p && p.spinRate.n >= 6 ? finite(p.spinRate.median) : null),
   },
   unusableRate: {
     label: 'Tops and duffs', unit: '%', dp: 1, comparator: 'at-most',
@@ -329,6 +395,11 @@ export function nextTarget(
   }
   return target;
 }
+
+/** Today's figure for a club, read exactly as the next session will be. */
+export const readMetric = (metric: TargetMetric, profile: ClubProfile): number | null =>
+  (metric === 'strikeQuality' || metric === 'unusableRate' ? null : METRICS[metric].read(profile, NO_SESSION));
+const NO_SESSION = { shots: [] } as unknown as ShotSession;
 
 export function targetMetricLabel(metric: TargetMetric): string {
   return METRICS[metric].label;

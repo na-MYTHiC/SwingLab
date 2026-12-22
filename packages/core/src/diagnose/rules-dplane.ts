@@ -1,4 +1,5 @@
 import { clubFamily } from '../clubs.js';
+import { aimRule } from './rules-delivery.js';
 import { confidenceFor, round, signed, type Finding, type Rule, confidenceForSpread } from './types.js';
 
 /**
@@ -64,13 +65,16 @@ export const faceToPathRule: Rule = {
 export const pathRule: Rule = {
   id: 'club-path',
   minShots: 5,
-  run({ profile }): Finding[] {
+  run({ profile, allProfiles }): Finding[] {
     const p = profile.clubPath;
     if (p.n < 5 || !Number.isFinite(p.median)) return [];
 
     const m = p.median;
     const abs = Math.abs(m);
     if (abs < PATH_MINOR) return [];
+    // Face and path pointing the same way is how a square swing looks to the radar
+    // when the player is aimed off line. That is the aim rule's to call.
+    if (aimRule.run({ profile, allProfiles }).length > 0) return [];
 
     const inToOut = m > 0;
     return [

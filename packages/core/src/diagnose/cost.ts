@@ -84,12 +84,14 @@ const drive = (p: Pattern): number => Z.reduce((s, a) => s + wide(p.bias + a * p
 /** How much of each part of the pattern goes away when a fault does. */
 interface Fix { side?: number; depth?: number; bias?: number; mishits?: number; smash?: number; yards?: number }
 const FIXES: Record<string, Fix> = {
-  'dispersion-wide': { side: 1, bias: 1 },
+  // Width only: where the pattern sits is the aim, face and path findings' job.
+  'dispersion-wide': { side: 1 },
+  'aim-off': { bias: 1 },
   'carry-inconsistent': { depth: 1 },
   'high-mishit-rate': { mishits: 1 },
-  'strike-scattered': { side: 0.4, depth: 0.7, mishits: 0.5, smash: 0.5 },
-  'strike-toe-biased': { side: 0.3, depth: 0.4, smash: 0.7 },
-  'strike-heel-biased': { side: 0.3, depth: 0.4, smash: 0.7 },
+  'strike-scattered': { side: 0.4, depth: 0.7, mishits: 0.8, smash: 0.7 },
+  'strike-toe-biased': { side: 0.3, depth: 0.4, mishits: 0.8, smash: 0.7 },
+  'strike-heel-biased': { side: 0.3, depth: 0.4, mishits: 0.8, smash: 0.7 },
   'low-smash-factor': { depth: 0.2, smash: 1 },
   'below-tour-efficiency': { depth: 0.2, smash: 1 },
   'low-point-behind-ball': { depth: 0.6, mishits: 0.7, smash: 0.4 },
@@ -108,6 +110,33 @@ const FIXES: Record<string, Fix> = {
 
 const finite = (v: number, or: number) => (Number.isFinite(v) ? v : or);
 
+/**
+ * How much the spread shrinks, measured from this player's shots where possible.
+ *
+ * The table above is what a fault does to golfers in general. When the shots show
+ * how far the ball follows the strike or the face, that replaces the guess.
+ */
+function measured(id: string, p: ClubProfile): { side?: number | null; depth?: number | null } {
+  const s = p.why?.shares;
+  if (!s) return {};
+  if (id === 'strike-scattered') return { side: s.strikeSide, depth: s.strikeDepth };
+  if (id === 'face-inconsistent') return { side: s.faceSide };
+  if (id === 'dynamic-loft-inconsistent' || id === 'launch-window-wide') return { depth: s.loftDepth };
+  return {};
+}
+
+/**
+ * Where the pattern would sit with the face and path matched.
+ *
+ * Fix the path and the ball flies where the face points; fix the face and it flies
+ * where the path goes. For a slicer whose face is already square the first is
+ * straight and the second is a pull, which is why the two are not worth the same.
+ */
+function biasAfter(id: string, p: ClubProfile): number | null {
+  const left = /^path-/.test(id) ? p.faceAngle.median : /^face-(open|closed)/.test(id) ? p.clubPath.median : NaN;
+  return Number.isFinite(left) ? p.carry.median * Math.tan((left * Math.PI) / 180) : null;
+}
+
 export function patternOf(p: ClubProfile): Pattern | null {
   const aimed = p.distinctTargets > 1 && p.carryError.n >= 3;
   const depth = aimed ? p.carryError.mad : p.carry.mad;
@@ -121,6 +150,16 @@ export function patternOf(p: ClubProfile): Pattern | null {
 }
 
 const toward = (now: number, good: number, share: number) => (now <= good ? now : now - (now - good) * share);
+
+/**
+ * What one bad strike costs. Losing a third of an iron shot loses the green and
+ * most of a stroke. A drive that comes off the toe still leaves a shot, so it
+ * takes twice the loss to cost the same.
+ */
+function mishitCost(p: ClubProfile): number {
+  const whole = clubFamily(p.club) === 'driver' ? 0.6 : 0.3;
+  return MISHIT_COST * Math.min(1, finite(p.mishitLoss, whole) / whole);
+}
 
 /** Yards a clean strike would add at the speed the player already has. */
 function smashYards(p: ClubProfile): number {
@@ -152,15 +191,21 @@ export function strokesCost(finding: Finding, profiles: ClubProfile[]): number |
   if (!fix || !now) return null;
 
   const good = p.carry.median * FIXED_AXIS;
+  const seen = measured(finding.id, p);
+  const after = biasAfter(finding.id, p);
   const then: Pattern = {
-    bias: now.bias * (1 - (fix.bias ?? 0)),
+    // Never worse than leaving it alone: nobody has to make the change.
+    bias: after !== null && Math.abs(after) < Math.abs(now.bias) ? after : after !== null ? now.bias : now.bias * (1 - (fix.bias ?? 0)),
     long: now.long,
-    side: toward(now.side, good, fix.side ?? 0),
-    depth: toward(now.depth, good, fix.depth ?? 0),
+    side: typeof seen.side === 'number' ? now.side * (1 - seen.side) : toward(now.side, good, fix.side ?? 0),
+    depth: typeof seen.depth === 'number' ? now.depth * (1 - seen.depth) : toward(now.depth, good, fix.depth ?? 0),
   };
   const play = family === 'driver' ? drive : approach;
   const spread = Math.max(0, play(now) - play(then)) * uses;
-  const mishits = Math.max(0, finite(p.mishitRate, 0) - NORMAL_MISHITS) * (fix.mishits ?? 0) * MISHIT_COST * uses;
+  // The fault that is plainly behind the bad ones gets credit for all of them.
+  const owns = (/^low-point|^iron-pos/.test(finding.id) && (p.badKind === 'fat' || p.badKind === 'thin'))
+    || finding.id === `strike-${p.badKind}-biased`;
+  const mishits = Math.max(0, finite(p.mishitRate, 0) - NORMAL_MISHITS) * (owns ? 1 : fix.mishits ?? 0) * mishitCost(p) * uses;
   const yards = smashYards(p) * (fix.smash ?? 0) * perYard;
   return Math.max(0.05, spread + mishits + yards);
 }

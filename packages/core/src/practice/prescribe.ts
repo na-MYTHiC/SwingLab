@@ -4,8 +4,11 @@ import type { ClubProfile } from '../stats/dispersion.js';
 import type { Finding } from '../diagnose/types.js';
 import { DRILLS, fitDrillList, type Drill } from '../diagnose/drills.js';
 import { PRACTICE_MODES, type PracticeMode, type PracticeModeId } from './modes.js';
-import { targetFrom, type PracticeTarget, type TargetMetric } from './targets.js';
+import { readMetric, targetFrom, type PracticeTarget, type TargetMetric } from './targets.js';
 import { TOUR_AXIS_PCT } from '../benchmarks/skill.js';
+import { SMASH_CEILING } from '../benchmarks/tour.js';
+import { DRIVER_ATTACK_TARGET } from '../benchmarks/driver.js';
+import { personalOptimals } from '../benchmarks/personal.js';
 
 /**
  * Turning findings into a practice session someone can actually run.
@@ -143,6 +146,7 @@ const TEMPLATES: Template[] = [
       const club = finding.club;
       const carry = carryOf(profiles, club);
       const width = finding.evidence.find((e) => e.label === 'Pattern width')?.value ?? null;
+      const curves = profiles.find((x) => x.club === club)?.why.side === 'curve';
       const gate = carry ? Math.max(15, Math.round((carry * 0.12) / 5) * 5) : 20;
       return {
         id: `rx-dispersion-${club}`,
@@ -152,7 +156,12 @@ const TEMPLATES: Template[] = [
           width !== null
             ? `Your pattern is ${width} yards wide, and a green is about thirty across — so you are relying on the good half of it to hold a target. Width is the fault that survives tidy delivery numbers, because it comes from where you strike it and where you aim as much as from where the club is going.`
             : 'Your pattern is wide enough that you are relying on the good half of it to hold a target.',
-        setup: [
+        setup: curves ? [
+          'Your misses curve more than they start off line. Put Face To Path and Curve on screen.',
+          'Hit five trying to bend it one way, five the other, then five as straight as you can.',
+          `Then one target, and count how many finish inside a window ${gate} yards wide.`,
+          'Read Face To Path after every shot, before you look at where it finished.',
+        ] : [
           'Target Practice, one target, and pick a window you have to keep the ball inside.',
           `Start with a window about ${gate} yards wide — narrow enough to fail, wide enough to pass most of the time.`,
           'Re-aim from behind the ball every third shot. Aim drifts within a session and is invisible from inside the stance.',
@@ -165,7 +174,39 @@ const TEMPLATES: Template[] = [
         minutes: 20,
         addresses: [finding.id],
         targets: [],
-        drills: drillsFor(['target-window', 'aim-reset', 'random-practice-block']),
+        drills: drillsFor(curves
+          ? ['exaggerate-both-ways', 'target-window', 'random-practice-block']
+          : ['target-window', 'aim-reset', 'random-practice-block']),
+      };
+    },
+  },
+
+  // ------------------------------------------------------------------- aim
+  {
+    matches: (id) => id === 'aim-off',
+    build(finding, profiles) {
+      const club = finding.club;
+      const off = finding.evidence.find((e) => e.label === 'Off line')?.value ?? 0;
+      const way = off > 0 ? 'right' : 'left';
+      return {
+        id: `rx-aim-${club}`,
+        mode: PRACTICE_MODES['target-practice'],
+        title: `Point the ${club} at the target`,
+        rationale: `Your ${club} finishes ${Math.abs(off)} yards ${way} without curving there, which is usually where you are standing rather than how you swing. Check that first: it is minutes of work, and a swing change made to fix an aim problem makes two problems.`,
+        setup: [
+          'One target. Lay a club along your toes, step behind the ball, and see where it points.',
+          `Set it parallel to the target line. It will feel aimed too far ${way === 'right' ? 'left' : 'right'}. That is the change working.`,
+          'Hit ten with Launch Direction and Club Path on screen. Both should move toward zero together.',
+          `If your feet are square and it still starts ${way}, ask the bay to check its target line, then try a second bay before you change your swing.`,
+        ],
+        success: 'Seven of ten starting within 2° of the target line.',
+        club,
+        targetDistance: carryOf(profiles, club),
+        shots: 25,
+        minutes: 20,
+        addresses: [finding.id],
+        targets: [],
+        drills: drillsFor(['aim-reset', 'target-window', 'random-practice-block']),
       };
     },
   },
@@ -308,6 +349,24 @@ const TEMPLATES: Template[] = [
       const club = finding.club;
       const carry = carryOf(profiles, club);
       const spin = finding.evidence.find((e) => e.label === 'Spin rate')?.value ?? null;
+      if (club === 'Dr') {
+        return {
+          id: 'rx-spin-low-Dr',
+          mode: PRACTICE_MODES.range,
+          title: 'Keep the driver in the air',
+          rationale: 'With too little spin a drive falls out of the air early. That comes from striking it high on the face or arriving with too little loft, and tee height moves both.',
+          setup: [
+            'Driver, face sprayed, with Launch Angle and Spin Rate on screen.',
+            'Tee it a little lower than normal, so the strike comes down to the middle of the face.',
+            'If it launches low as well, the club has too little loft. Try it turned up a degree or two.',
+            'Judge it on Carry, not Total.',
+          ],
+          success: 'Spin back inside your range with no loss of carry.',
+          club, targetDistance: null, shots: 20, minutes: 15,
+          addresses: [finding.id], targets: [],
+          drills: drillsFor(['driver-strike-height', 'foot-spray-strike']),
+        };
+      }
       return {
         id: `rx-spin-low-${club}`,
         mode: PRACTICE_MODES.range,
@@ -342,6 +401,7 @@ const TEMPLATES: Template[] = [
     build(finding, profiles) {
       const club = finding.club;
       const carry = carryOf(profiles, club);
+      const biased = finding.id === 'strike-heel-biased' || finding.id === 'strike-toe-biased';
       return {
         id: `rx-strike-${club}`,
         mode: PRACTICE_MODES.range,
@@ -362,7 +422,10 @@ const TEMPLATES: Template[] = [
         minutes: 20,
         addresses: [finding.id],
         targets: [],
-        drills: drillsFor(['foot-spray-strike', 'strike-map', 'toe-heel-gate', 'tempo-ratio']),
+        // A one-sided miss needs something to miss on that side. Hitting the heel on
+        // purpose is for a strike that wanders, not one that already lives there.
+        drills: drillsFor(biased ? ['toe-heel-gate', 'foot-spray-strike', 'tempo-ratio', 'random-practice-block']
+          : ['foot-spray-strike', 'strike-map', 'toe-heel-gate', 'tempo-ratio']),
       };
     },
   },
@@ -594,6 +657,35 @@ const TEMPLATES: Template[] = [
       const carry = carryOf(profiles, club);
       if (carry === null) return null;
       const feet = proximityTargetFeet(carry);
+      const tee = club === 'Dr' || (club !== null && clubFamily(club) === 'wood');
+      const why = profiles.find((x) => x.club === club)?.why.distance ?? (tee ? 'strike' : null);
+      if (why !== null) {
+        const [reason, watch, success, ids] = ({
+          strike: ['Your long and short ones follow how cleanly you hit them, not how hard you swing.',
+            'Smash Factor', 'Smash Factor within 0.04 of your best on eight of ten.',
+            club === 'Dr' ? ['driver-strike-height', 'foot-spray-strike', 'random-practice-block'] : ['foot-spray-strike', 'strike-map', 'tempo-ratio', 'random-practice-block']],
+          speed: ['Your long and short ones follow how fast you swing, and that changes from ball to ball.',
+            'Club Speed', 'Club Speed within 2 mph on eight of ten.',
+            ['tempo-ratio', 'random-practice-block', 'pressure-nine']],
+          loft: ['Your long and short ones follow how high they launch, so the loft you deliver is what changes.',
+            'Launch Angle', 'Launch Angle within 2° on eight of ten.',
+            ['one-flight', 'spin-loft-control', 'random-practice-block']],
+        } as const)[why];
+        return {
+          id: `rx-distance-${club}`,
+          mode: PRACTICE_MODES.range,
+          title: `Carry the ${club} the same every time`,
+          rationale: reason,
+          setup: [
+            `${reason} Put ${watch} and Carry on screen.`,
+            `Hit sets of five at about 80%, trying to repeat ${watch}. Let the carry follow.`,
+            'After each set, compare your shortest with your longest. The gap closing is the point.',
+            'Finish at full speed, and keep the gap you had at 80%.',
+          ],
+          success, club, targetDistance: tee ? null : carry, shots: 25, minutes: 20,
+          addresses: [finding.id], targets: [], drills: drillsFor([...ids]),
+        };
+      }
       return {
         id: `rx-distance-${club}`,
         mode: PRACTICE_MODES['test-center'],
@@ -640,7 +732,7 @@ const TEMPLATES: Template[] = [
           'Record the median carry, not the best one — the best one is not the shot you will hit on the course.',
         ],
         success:
-          'Every adjacent pair of clubs separated by 10 to 15 yards, with no two clubs covering the same number.',
+          'An honest carry for every club, with no two covering the same number.',
         club: null,
         targetDistance: null,
         shots: Math.max(24, eligible.length * 6),
@@ -733,28 +825,57 @@ const TEMPLATES: Template[] = [
     },
   },
   {
+    /*
+     * Contact, not nerve. This used to be a pressure game, which rehearses a
+     * shank rather than fixing it. What the bad ones share picks the drill;
+     * when nobody measured it, the first job is to find out.
+     */
     matches: (id) => id === 'high-mishit-rate',
     build(finding, profiles) {
       const club = finding.club;
+      const kind = profiles.find((x) => x.club === club)?.badKind ?? null;
+      const dr = club === 'Dr';
+      const MARK = 'a rolled-up sock or a headcover';
+      const plan: { why: string; first: string; ids: string[] } = kind === 'heel' ? {
+        why: 'Most of your bad ones come off the heel, which is where a shank lives. The club is arriving further from you than it started.',
+        first: `Your bad ones come off the heel. Put ${MARK} just outside the toe of the club. Hit the ball without touching it.`,
+        ids: ['toe-heel-gate', 'foot-spray-strike', 'tempo-ratio'],
+      } : kind === 'toe' ? {
+        why: 'Most of your bad ones come off the toe. The club is arriving closer to you than it started.',
+        first: `Your bad ones come off the toe. Put ${MARK} just inside the heel of the club. Hit the ball without touching it.`,
+        ids: ['toe-heel-gate', 'foot-spray-strike', 'tempo-ratio'],
+      } : dr ? {
+        why: kind === 'thin' ? 'Most of your bad ones come out low, off the bottom of the face.' : 'Too many drives miss the middle of the face.',
+        first: 'Tee it so half the ball sits above the crown, and spray the face so you can see every strike.',
+        ids: ['driver-strike-height', 'foot-spray-strike', 'tempo-ratio'],
+      } : kind === 'thin' || kind === 'fat' ? {
+        why: kind === 'thin' ? 'Most of your bad ones come out thin or topped. The swing is bottoming out in the wrong place, or you are lifting out of it.'
+          : 'Most of your bad ones are heavy. The club reaches the ground before the ball.',
+        first: `Your bad ones are ${kind === 'thin' ? 'thin or topped' : 'heavy'}. Draw a line across the mat and put the ball on the target side of it. Every mark should start past the line.`,
+        ids: ['powder-line-low-point', 'step-change-tempo', 'tempo-ratio'],
+      } : {
+        why: 'Too many bad strikes, and this file cannot say where on the face they came from. Finding that out is the first job.',
+        first: 'Spray the face and hit ten. Heel, toe, or low on the face: the marks tell you which one is yours.',
+        ids: ['foot-spray-strike', 'powder-line-low-point', 'tempo-ratio'],
+      };
       return {
         id: `rx-mishit-${club}`,
-        mode: PRACTICE_MODES['capture-the-flag'],
-        title: `Pressure-test the ${club}`,
-        rationale:
-          'Your mishit rate is high enough that it is costing you shots on the course rather than just yards on the range. Mishits under a scoreboard are the honest measure — they usually rise the moment a shot counts.',
+        mode: PRACTICE_MODES.range,
+        title: `Cut out the bad ${club} shots`,
+        rationale: plan.why,
         setup: [
-          'TPS → Games → Capture the Flag.',
-          'Change target every shot so no two swings in a row are the same.',
-          'Commit to a full pre-shot routine on every ball.',
+          plan.first,
+          'Start with half swings. Go longer only after five solid ones in a row, and shorter again after two bad ones.',
+          'Finish at full speed, counting solid strikes. Where they go does not matter today.',
         ],
-        success: 'Mishit rate under 10% across the game, matching what you produce on the range.',
+        success: 'Nine of ten solid at full speed.',
         club,
         targetDistance: carryOf(profiles, club),
-        shots: 18,
+        shots: 30,
         minutes: 20,
         addresses: [finding.id],
         targets: [],
-        drills: drillsFor(['random-practice-block', 'pressure-nine']),
+        drills: drillsFor([...plan.ids, 'random-practice-block']),
       };
     },
   },
@@ -765,10 +886,6 @@ export function prescribePractice(
   profiles: ClubProfile[],
   opts: {
     duration?: PracticeDuration;
-    /** Share of strikes that were solid or better, 0-100. */
-    strikeQuality?: number | null;
-    /** Share of shots thrown out as tops or duffs, 0-100. */
-    unusableRate?: number | null;
   } = {},
 ): PracticeSession {
   const duration: PracticeDuration = opts.duration === 120 ? 120 : 60;
@@ -836,7 +953,7 @@ export function prescribePractice(
     block.drills = fitDrillList(block.drills, block.minutes);
   }
 
-  attachTargets(blocks, profiles, opts.strikeQuality ?? null, opts.unusableRate ?? null);
+  attachTargets(blocks, profiles);
 
   return {
     blocks,
@@ -850,24 +967,25 @@ export function prescribePractice(
   };
 }
 
-/*
- * Which measurements each kind of block is trying to move.
+/**
+ * What each fault is judged on next time.
  *
- * Kept as a table rather than spread through the templates so that adding a
- * measurement means editing one place, and so it is possible to see at a
- * glance that every block has something it can be judged on.
+ * Keyed by the fault rather than the block, so the check is always on the number
+ * that was wrong. First is the fault itself; the second is what it should buy.
  */
-const BLOCK_TARGETS: { match: (id: string) => boolean; metrics: TargetMetric[] }[] = [
-  { match: (id) => id.startsWith('rx-strike'), metrics: ['strikeQuality', 'smashFactor'] },
-  { match: (id) => id.startsWith('rx-lowpoint'), metrics: ['lowPointSpread', 'carrySpread'] },
-  { match: (id) => id.startsWith('rx-face') || id.startsWith('rx-path'),
-    metrics: ['faceSpread', 'sideSpread'] },
-  { match: (id) => id.startsWith('rx-distance') || id.startsWith('rx-gap'),
-    metrics: ['carrySpread', 'containment75'] },
-  { match: (id) => id.startsWith('rx-spin') || id.startsWith('rx-launch'),
-    metrics: ['carrySpread'] },
-  { match: (id) => id === 'rx-shot-analysis', metrics: ['containment75', 'unusableRate'] },
-];
+const CHECKS: Record<string, TargetMetric[]> = {
+  'strike-toe-biased': ['strikeBias', 'badStrikes'], 'strike-heel-biased': ['strikeBias', 'badStrikes'],
+  'strike-scattered': ['strikeSpread', 'badStrikes'], 'high-mishit-rate': ['badStrikes'],
+  'low-smash-factor': ['smashFactor'], 'below-tour-efficiency': ['smashFactor'],
+  'low-point-behind-ball': ['lowPoint', 'badStrikes'], 'low-point-inconsistent': ['lowPointSpread', 'carrySpread'],
+  'iron-positive-aoa': ['hitDown', 'badStrikes'], 'driver-negative-aoa': ['hitUp'],
+  'dispersion-wide': ['sideSpread'], 'aim-off': ['sideBias'], 'face-inconsistent': ['faceSpread', 'sideSpread'],
+  'face-open-to-path': ['curveBias', 'sideSpread'], 'face-closed-to-path': ['curveBias', 'sideSpread'],
+  'path-out-to-in': ['pathBias', 'curveBias'], 'path-in-to-out': ['pathBias', 'curveBias'],
+  'carry-inconsistent': ['carrySpread', 'containment75'],
+  'dynamic-loft-inconsistent': ['launchSpread', 'carrySpread'], 'launch-window-wide': ['launchSpread', 'carrySpread'],
+  'spin-inconsistent': ['carrySpread'], 'spin-too-high': ['spinHigh'], 'spin-too-low': ['spinLow'],
+};
 
 /**
  * What "good" is for each measurement, in the player's own units.
@@ -879,6 +997,8 @@ const BLOCK_TARGETS: { match: (id: string) => boolean; metrics: TargetMetric[] }
 function benchmarkFor(metric: TargetMetric, profile: ClubProfile): number | null {
   const carry = profile.carry.median;
   const hasCarry = Number.isFinite(carry) && carry > 0;
+  const spin = () => personalOptimals(profile.club, profile.clubSpeed.median, 'pga', profile.attackAngle.median)
+    ?.windows.find((w) => w.metric === 'spinRate');
   switch (metric) {
     case 'carrySpread':
     case 'sideSpread':
@@ -886,31 +1006,22 @@ function benchmarkFor(metric: TargetMetric, profile: ClubProfile): number | null
     case 'containment75':
       // For a tour-tight pattern the 75% radius is about 1.665 sigma.
       return hasCarry ? 1.665 * (TOUR_AXIS_PCT / 100) * carry : null;
-    case 'strikeQuality':
-      return 95;
-    case 'faceSpread':
-      return 1.2;
-    case 'lowPointSpread':
-      return 1;
-    case 'smashFactor':
-      return 1.38;
-    case 'unusableRate':
-      return 0;
-    default:
-      return null;
-  }
-}
-
-function currentValue(metric: TargetMetric, profile: ClubProfile): number | null {
-  const ok = (n: number, min: number) => (Number.isFinite(n) && min > 0 ? n : null);
-  switch (metric) {
-    case 'carrySpread': return ok(profile.carry.mad, profile.carry.n >= 8 ? 1 : 0);
-    case 'sideSpread': return ok(profile.side.mad, profile.side.n >= 8 ? 1 : 0);
-    case 'containment75': return profile.containment ? profile.containment.p75 : null;
-    case 'faceSpread': return ok(profile.faceAngle.mad, profile.faceAngle.n >= 8 ? 1 : 0);
-    case 'lowPointSpread':
-      return ok(profile.lowPointDistance.mad, profile.lowPointDistance.n >= 8 ? 1 : 0);
-    case 'smashFactor': return ok(profile.smashFactor.median, profile.smashFactor.n >= 8 ? 1 : 0);
+    case 'faceSpread': return 1.2;
+    case 'lowPointSpread': return 1;
+    // A clean strike with this club: a wedge tops out near 1.2 and a driver near 1.5.
+    case 'smashFactor': return SMASH_CEILING[profile.club] ? SMASH_CEILING[profile.club]! - 0.02 : null;
+    case 'badStrikes': return 5;
+    case 'strikeBias': return 2;
+    case 'strikeSpread': return 5;
+    case 'lowPoint': return 3;
+    case 'hitUp': return DRIVER_ATTACK_TARGET;
+    case 'hitDown': return -3;
+    case 'curveBias':
+    case 'pathBias': return 1;
+    case 'sideBias': return 2;
+    case 'launchSpread': return 1.2;
+    case 'spinHigh': return spin()?.max ?? null;
+    case 'spinLow': return spin()?.min ?? null;
     default: return null;
   }
 }
@@ -918,41 +1029,27 @@ function currentValue(metric: TargetMetric, profile: ClubProfile): number | null
 /**
  * Attach the measurable pass marks.
  *
- * Strike quality and the tops-and-duffs rate are session-wide rather than
- * per-club, so they are set from the session's own figures; everything else
- * comes off the club the block is about.
+ * A number already past its benchmark is left off: asking for four per cent more
+ * of something that is not wrong sends the hour somewhere else.
  */
-function attachTargets(
-  blocks: Prescription[],
-  profiles: ClubProfile[],
-  strikeQuality: number | null,
-  unusableRate: number | null,
-): void {
+function attachTargets(blocks: Prescription[], profiles: ClubProfile[]): void {
   const main = [...profiles].sort((a, b) => b.shotCount - a.shotCount)[0] ?? null;
 
   for (const block of blocks) {
-    const entry = BLOCK_TARGETS.find((t) => t.match(block.id));
-    if (!entry) continue;
+    const closing = block.id === 'rx-shot-analysis';
+    const metrics: TargetMetric[] = closing ? ['containment75', 'badStrikes']
+      : [...new Set(block.addresses.flatMap((id) => CHECKS[id] ?? []))];
+    const profile = block.club ? profiles.find((p) => p.club === block.club) : closing ? main : null;
+    if (!profile || metrics.length === 0) continue;
 
-    const profile = (block.club ? profiles.find((p) => p.club === block.club) : main) ?? main;
-    if (!profile) continue;
-
-    const out: PracticeTarget[] = [];
-    for (const metric of entry.metrics) {
+    for (const metric of metrics) {
       const benchmark = benchmarkFor(metric, profile);
-      if (benchmark === null) continue;
-
-      let current: number | null;
-      if (metric === 'strikeQuality') current = strikeQuality;
-      else if (metric === 'unusableRate') current = unusableRate;
-      else current = currentValue(metric, profile);
-
-      if (current === null || !Number.isFinite(current)) continue;
-      out.push(targetFrom(metric, metric === 'strikeQuality' || metric === 'unusableRate'
-        ? null
-        : profile.club, current, benchmark));
+      const current = readMetric(metric, profile);
+      if (benchmark === null || current === null) continue;
+      const lower = !['smashFactor', 'lowPoint', 'hitUp', 'spinLow'].includes(metric);
+      if ((lower ? current <= benchmark : current >= benchmark) && metric !== 'containment75') continue;
+      block.targets.push(targetFrom(metric, profile.club, current, benchmark));
     }
-    block.targets = out;
   }
 }
 

@@ -1,7 +1,8 @@
 import type { Club, Shot } from '../schema.js';
 import { compareClubs } from '../clubs.js';
 import { percentile, pluck, summarise, type Summary } from './robust.js';
-import { representative } from './outliers.js';
+import { badKindOf, type BadStrike } from '../analysis/misses.js';
+import { representative, usable } from './outliers.js';
 
 /**
  * Per-club aggregates — the input to every diagnosis rule and every chart.
@@ -76,6 +77,67 @@ export interface ClubProfile {
    * weighting it exactly as heavily as a measured one.
    */
   spinMeasuredShare: number | null;
+  /** Average share of a normal carry that a bad strike loses, 0 to 1. */
+  mishitLoss: number;
+  /** What the bad strikes have in common. */
+  badKind: BadStrike | null;
+  /** What moves the numbers that vary, so practice goes to the cause. */
+  why: Why;
+}
+
+export interface Why {
+  /** What the long and short ones follow: contact, effort, or loft. */
+  distance: 'strike' | 'speed' | 'loft' | null;
+  /** Whether the width comes from where shots start or how they curve. */
+  side: 'start' | 'curve' | null;
+  /**
+   * How much of the spread would go if one thing stopped varying, 0 to 1,
+   * from how closely the two move together in these shots. Null when unmeasured.
+   */
+  shares: { strikeSide: number | null; strikeDepth: number | null; faceSide: number | null; loftDepth: number | null };
+}
+
+/** Spread left when a share of the variance goes, less what so few shots would show by luck. */
+const goes = (x: { r2: number } | null, n: number): number | null =>
+  (x === null ? null : 1 - Math.sqrt(1 - Math.max(0, Math.min(0.99, 1 - ((1 - x.r2) * (n - 1)) / (n - 2)))));
+
+const WHY_MIN = 10;
+
+/** Share of one number's variation that another accounts for. */
+function shared(shots: Shot[], a: (s: Shot) => number | null, b: (s: Shot) => number | null): { r2: number; slope: number } | null {
+  const both = shots.map((s) => [a(s), b(s)]).filter((x): x is [number, number] => x[0] !== null && x[1] !== null);
+  if (both.length < WHY_MIN) return null;
+  const mean = (i: 0 | 1) => both.reduce((sum, x) => sum + x[i], 0) / both.length;
+  const [ma, mb] = [mean(0), mean(1)];
+  let ab = 0; let aa = 0; let bb = 0;
+  for (const [x, y] of both) { ab += (x - ma) * (y - mb); aa += (x - ma) ** 2; bb += (y - mb) ** 2; }
+  return aa > 0 && bb > 0 ? { r2: (ab * ab) / (aa * bb), slope: ab / bb } : null;
+}
+
+function whyOf(shots: Shot[]): Why {
+  const free = shots.filter((s) => (s.targetDistance ?? null) === null);
+  const by = ([
+    ['strike', shared(free, (s) => s.carry, (s) => s.smashFactor)],
+    ['speed', shared(free, (s) => s.carry, (s) => s.clubSpeed)],
+    ['loft', shared(free, (s) => s.carry, (s) => s.launchAngle)],
+  ] as const)
+    // Faster or better struck has to mean further, or it is not the reason.
+    .filter(([k, x]) => x !== null && x.r2 >= 0.3 && (k === 'loft' || x.slope > 0))
+    .sort((a, b) => b[1]!.r2 - a[1]!.r2)[0];
+  // side = start + curve, so the curve's share is its covariance with the total.
+  const curve = shared(shots, (s) => s.curve, (s) => s.side);
+  const n = shots.length;
+  const smash = shared(free, (s) => s.carry, (s) => s.smashFactor);
+  return {
+    distance: by?.[0] ?? null,
+    side: curve === null ? null : curve.slope >= 0.5 ? 'curve' : 'start',
+    shares: {
+      strikeSide: goes(shared(shots, (s) => s.side, (s) => s.impactOffset), n),
+      strikeDepth: goes(smash && smash.slope > 0 ? smash : null, free.length),
+      faceSide: goes(shared(shots, (s) => s.side, (s) => s.faceAngle), n),
+      loftDepth: goes(shared(free, (s) => s.carry, (s) => s.launchAngle), free.length),
+    },
+  };
 }
 
 /**
@@ -125,6 +187,9 @@ export function buildClubProfile(club: Club, shots: Shot[]): ClubProfile {
 
   const s = (get: (shot: Shot) => number | null) => summarise(pluck(rep, get));
 
+  const met = usable(shots);
+  const struck = (get: (shot: Shot) => number | null) => summarise(pluck(met, get));
+
   const targets = new Set(
     all
       .map((shot) => shot.targetDistance)
@@ -156,8 +221,10 @@ export function buildClubProfile(club: Club, shots: Shot[]): ClubProfile {
     dynamicLoft: s((x) => x.dynamicLoft),
     spinLoft: s((x) => x.spinLoft),
     lowPointDistance: s((x) => x.lowPointDistance),
-    impactOffset: s((x) => x.impactOffset),
-    impactHeight: s((x) => x.impactHeight),
+    // Where the ball met the face is the miss itself. Leaving the poor strikes out
+    // of it would hide the very scatter being looked for.
+    impactOffset: struck((x) => x.impactOffset),
+    impactHeight: struck((x) => x.impactHeight),
 
     ballSpeed: s((x) => x.ballSpeed),
     smashFactor: s((x) => x.smashFactor),
@@ -177,7 +244,18 @@ export function buildClubProfile(club: Club, shots: Shot[]): ClubProfile {
     dispersion: buildEllipse(carry, side),
     containment: buildContainment(rep, carry, side),
     spinMeasuredShare: measuredShare(rep),
+    mishitLoss: lossOf(all.filter((x) => !rep.includes(x)), carry.median),
+    badKind: badKindOf(shots),
+    why: whyOf(rep),
   };
+}
+
+function lossOf(bad: Shot[], normal: number): number {
+  if (bad.length === 0 || !(normal > 0)) return 0;
+  // A top the radar gave up on went nowhere.
+  const each = bad.map((s) => Math.max(0, Math.min(1, 1 - (s.carry ?? 0) / (s.targetDistance ?? normal))));
+  // A shank keeps some distance and is still a lost shot.
+  return bad.reduce((sum, s, i) => sum + (s.flags.includes('unusable') ? 1 : each[i]!), 0) / bad.length;
 }
 
 function measuredShare(shots: Shot[]): number | null {
