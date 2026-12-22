@@ -1,12 +1,12 @@
 {
   "name": "SwingLab",
   "short_name": "SwingLab",
-  "description": "Turn a TrackMan export into a ranked read on your game and a practice plan.",
+  "description": "See where your clubs really land, and what to work on next.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0c12",
-  "theme_color": "#0a0c12",
+  "background_color": "#17382c",
+  "theme_color": "#17382c",
   "orientation": "portrait-primary",
   "icons": [
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },

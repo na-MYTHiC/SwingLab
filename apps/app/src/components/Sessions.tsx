@@ -1,0 +1,228 @@
+import { useMemo, useState } from 'react';
+import { describe, type Finding, type ShotSession } from '@swinglab/core';
+import { capital, clubName, headlineFor, plain } from '../golf.js';
+import { causes, lastTime, sessionGroups, type Read } from '../data.js';
+import { dayDate, plural, sessionKindLabel } from '../format.js';
+import { isDesktop } from '../desktop.js';
+import { useNav } from '../nav.js';
+import { shareCard } from '../shareCard.js';
+import { useStore } from '../store.js';
+import { buildStamp } from '../version.js';
+import { AddFiles, Chevron } from './bits.js';
+import { Range, Thumb, type Group } from './Field.js';
+import { TargetRows } from './Today.js';
+
+/** Raw shots are enough for a row's picture; no need to analyse a year of them. */
+function rowGroups(s: ShotSession): Group[] {
+  return [{
+    club: '7i', plays: null, outline: null,
+    shots: s.shots.map((x) => (x.flags.length ? { ...x, flags: [] } : x)),
+  }];
+}
+
+export function Sessions() {
+  const { sessions, error } = useStore();
+  const { open } = useNav();
+  return (
+    <div className="view narrow">
+      <header className="top pad">
+        <h1>Sessions</h1>
+        <button type="button" className="icon-button" aria-label="Settings" onClick={() => open({ name: 'settings' })}>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
+        </button>
+      </header>
+      <div className="pad">
+        <AddFiles className="button">Add session</AddFiles>
+        {error && <p className="note error" role="alert">{error}</p>}
+        <ul className="rows" style={{ marginTop: 14 }}>
+          {sessions.map((s) => (
+            <li key={s.id}>
+              <button type="button" className="row" onClick={() => open({ name: 'session', id: s.id })}>
+                <Thumb groups={rowGroups(s)} size={76} />
+                <span className="grow">
+                  <span className="title">{dayDate(s.startedAt)}</span>
+                  <span className="sub">{sessionKindLabel(s.kind)}, {plural(s.shots.length, 'shot')}</span>
+                </span>
+                <Chevron />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export function SessionPage({ id }: { id: string }) {
+  const { readOf, sessions, warnings, deleteSession, bag } = useStore();
+  const { open, close } = useNav();
+  const [sharing, setSharing] = useState(false);
+  const r = readOf(id);
+  const past = useMemo(() => (r ? lastTime(sessions.find((s) => s.id === id)!, sessions) : null), [r, sessions, id]);
+  if (!r) return null;
+  const { report, session } = r;
+  const groups = sessionGroups(r);
+  const found = causes(report);
+  const air = report.conditions.raw ? describe(report.conditions) : null;
+  const notes = [
+    ...(warnings[id] ?? []),
+    ...report.dataNotes,
+    ...(report.discardedCount > 0 ? [`${plural(report.discardedCount, 'shot')} left out as topped or misread.`] : []),
+  ].map(plain);
+
+  const share = async () => {
+    setSharing(true);
+    try { await shareCard(report, session.startedAt, session.shots); } finally { setSharing(false); }
+  };
+
+  return (
+    <div className="split">
+      <div className="side">
+        {groups.length > 0 && <Range groups={groups} onClub={(club) => open({ name: 'club', club, sessionId: id })} />}
+      </div>
+      <div className="pad">
+        <p style={{ marginTop: 14 }} className="muted">{sessionKindLabel(session.kind)}, {plural(report.shotCount, 'shot')}</p>
+        {report.score && <Score report={r} />}
+
+        {past && (
+          <section className="section">
+            <h2>Targets from {dayDate(past.since)}</h2>
+            <TargetRows results={past.results} />
+          </section>
+        )}
+
+        {found.length > 0 && (
+          <section className="section">
+            <h2>What stood out</h2>
+            <Findings list={found.slice(0, 4)} bag={bag} />
+            {found.length > 4 && (
+              <details>
+                <summary>{plural(found.length - 4, 'smaller thing')}</summary>
+                <Findings list={found.slice(4)} bag={bag} />
+              </details>
+            )}
+          </section>
+        )}
+
+        <section className="section">
+          <h2>Clubs you hit</h2>
+          <ul className="rows">
+            {groups.map((g) => (
+              <li key={g.club}>
+                <button type="button" className="row" onClick={() => open({ name: 'club', club: g.club, sessionId: id })}>
+                  <Thumb groups={[g]} />
+                  <span className="grow">
+                    <span className="title">{capital(clubName(g.club))}</span>
+                    <span className="sub">{plural(g.shots.length, 'shot')}</span>
+                  </span>
+                  {g.plays !== null && !g.around && <span className="end">{Math.round(g.plays)}</span>}
+                  <Chevron />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {(report.progression.verdict === 'faded' || report.progression.verdict === 'warmed-up') && (
+          <section className="section prose">
+            <h2>{report.progression.headline}</h2>
+            <p>{plain(report.progression.detail)}</p>
+          </section>
+        )}
+        {(air || notes.length > 0) && (
+          <section className="section">
+            <details>
+              <summary>Notes on this data</summary>
+              <ul className="prose">
+                {air && <li>{air}</li>}
+                {notes.map((n) => <li key={n}>{n}</li>)}
+              </ul>
+            </details>
+          </section>
+        )}
+        <section className="section stack">
+          <button type="button" className="button" disabled={sharing} onClick={() => void share()}>{sharing ? 'Making the picture' : 'Share as a picture'}</button>
+          <button type="button" className="button bad" onClick={() => { close(); deleteSession(id); }}>Delete session</button>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Score({ report: { report } }: { report: Read }) {
+  const score = report.score!;
+  return (
+    <section className="section" style={{ marginTop: 10 }}>
+      <details>
+        <summary><span><span style={{ font: '700 30px/1 var(--sign)' }}>{score.total}</span> out of 100</span></summary>
+        <ul className="stack">
+          {score.components.map((c) => (
+            <li key={c.id}>
+              <p style={{ display: 'flex', justifyContent: 'space-between' }}><strong>{c.label}</strong><span>{c.score}</span></p>
+              <div className="bar" aria-hidden="true"><i style={{ width: `${c.score}%` }} /></div>
+              <p className="muted" style={{ marginTop: 6 }}>{plain(c.detail)}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
+function Findings({ list, bag }: { list: Finding[]; bag: ReturnType<typeof useStore>['bag'] }) {
+  return (
+    <ul className="rows">
+      {list.map((f) => {
+        const h = headlineFor(f, bag.clubs.find((c) => c.club === f.club)?.yardage ?? null);
+        return (
+          <li key={`${f.id}${f.club}`}>
+            <details>
+              <summary style={{ paddingBlock: 12 }}>{h.say}</summary>
+              <p className="muted" style={{ paddingBottom: 16 }}>
+                {f.confidence === 'low' ? 'An early sign from few shots. ' : ''}{plain(f.detail)}
+              </p>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function Settings() {
+  const { theme, setTheme, backup, sessions, hasSample, loadSample, clearSample, watching, watch, error } = useStore();
+  return (
+    <div className="pad narrow">
+      {error && <p className="note error" role="alert">{error}</p>}
+      <section className="stack">
+        <h2>Colours</h2>
+        <div className="seg" role="group" aria-label="Colours">
+          <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button>
+          <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
+        </div>
+      </section>
+      <section className="section stack">
+        <h2>Your sessions</h2>
+        <p>
+          They are stored in this browser and nowhere else, so clearing its data erases them. Save a backup now and
+          then. To restore one, add it like a session.
+        </p>
+        <button type="button" className="button" onClick={backup} disabled={sessions.length === 0}>Save a backup</button>
+        <AddFiles className="button" folder>Add a whole folder</AddFiles>
+        {isDesktop() && (
+          <button type="button" className="button" onClick={watch} disabled={watching}>
+            {watching ? 'Watching your export folder' : 'Watch my export folder'}
+          </button>
+        )}
+      </section>
+      <section className="section stack">
+        <h2>Sample sessions</h2>
+        <p>Six made-up sessions, for looking around. Remove them before adding your own so they do not mix.</p>
+        {hasSample
+          ? <button type="button" className="button" onClick={clearSample}>Remove the samples</button>
+          : <button type="button" className="button" onClick={loadSample}>Load the samples</button>}
+      </section>
+      <p className="muted section">{buildStamp()}</p>
+    </div>
+  );
+}

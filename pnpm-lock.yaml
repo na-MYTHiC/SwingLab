@@ -14,6 +14,12 @@ importers:
 
   apps/app:
     dependencies:
+      '@fontsource-variable/atkinson-hyperlegible-next':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/national-park':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@swinglab/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -436,6 +442,12 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/atkinson-hyperlegible-next@5.3.1':
+    resolution: {integrity: sha512-5WrRLGrLfPmNgLWayN2e5PF7VUk6UE9D1FhQ0QVWZJ4vvCyet5+4n0egqBYTtituEr6JGl/L3DUk2Rd11sl3uA==}
+
+  '@fontsource-variable/national-park@5.3.1':
+    resolution: {integrity: sha512-JAEkPaRo0Ngx5vWjc0f0TOyIMPKha1dPNY6o5ZUM4hqTJRiu4h4d2nP/WSB6NpnI8a76+7EAwGdFsygN+0gzFA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1327,6 +1339,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.25.12':
     optional: true
+
+  '@fontsource-variable/atkinson-hyperlegible-next@5.3.1': {}
+
+  '@fontsource-variable/national-park@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

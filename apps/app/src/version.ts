@@ -24,5 +24,5 @@ export function buildStamp(): string {
         hour: '2-digit',
         minute: '2-digit',
       });
-  return `v${VERSION} · ${COMMIT} · built ${date}`;
+  return `Version ${VERSION} (${COMMIT}), built ${date}`;
 }

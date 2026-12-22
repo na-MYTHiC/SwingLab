@@ -1,0 +1,262 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PracticeDuration, PracticeSession, Prescription } from '@swinglab/core';
+import { headlineFor, capital, plain } from '../golf.js';
+import { runKey } from '../data.js';
+import {
+  back, elapsed, formatClock, fresh, loadRun, next, pause, resume, saveRun, toggle, totalSpent,
+  type RunState,
+} from '../runState.js';
+import { minutes, plural } from '../format.js';
+import { useNav } from '../nav.js';
+import { useStore } from '../store.js';
+
+/** The length last looked at, so Start and the runner agree on one plan. */
+const LENGTH = 'swinglab.length';
+const savedLength = (): PracticeDuration => {
+  try { return localStorage.getItem(LENGTH) === '120' ? 120 : 60; } catch { return 60; }
+};
+let length: PracticeDuration = savedLength();
+
+/** What a block's place in the plan needs saying about it, and no more. */
+export function PlanPage() {
+  const { plan, focus, commit, latest } = useStore();
+  const { open } = useNav();
+  const [duration, setDuration] = useState<PracticeDuration>(length);
+  const practice = useMemo(() => plan(duration), [plan, duration]);
+  // Whatever plan is on screen is the plan the next session is judged against.
+  useEffect(() => commit(duration), [commit, duration]);
+  if (!practice || !latest) return null;
+
+  const choose = (d: PracticeDuration) => {
+    length = d;
+    setDuration(d);
+    try { localStorage.setItem(LENGTH, String(d)); } catch { /* asks again next time */ }
+  };
+  const running = loadRun(runKey(latest.session.id, duration, focus)) !== null;
+  let at = 0;
+
+  return (
+    <div className="pad narrow">
+      <div className="stack">
+        {focus ? (
+          <div className="seg" role="group" aria-label="How long is your bay booked for?">
+            {([60, 120] as const).map((d) => (
+              <button key={d} type="button" aria-pressed={d === duration} onClick={() => choose(d)}>
+                {d === 60 ? '1 hour' : '2 hours'}
+              </button>
+            ))}
+          </div>
+        ) : <p>About {minutes(practice.totalMinutes)}, to give the next session something to compare with.</p>}
+        <button type="button" className="button main" onClick={() => open({ name: 'run' })}>
+          {running ? 'Carry on where you left off' : 'Start'}
+        </button>
+      </div>
+      <ol className="timeline section">
+        {practice.blocks.map((b) => {
+          const start = at;
+          at += b.minutes;
+          return (
+            <li key={b.id}>
+              <span className="at">{Math.floor(start / 60)}:{String(start % 60).padStart(2, '0')}</span>
+              <div>
+                <h2>{plain(b.title)}</h2>
+                <p className="muted">{minutes(b.minutes)} in {b.mode.name}</p>
+                <details>
+                  <summary>What to do</summary>
+                  <BlockDetail block={b} />
+                </details>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function BlockDetail({ block }: { block: Prescription }) {
+  return (
+    <div className="prose">
+      <p>{plain(block.rationale)}</p>
+      <ol className="steps">{block.setup.map((s) => <li key={s}>{plain(s)}</li>)}</ol>
+      <p><strong>Aim for:</strong> {plain(block.success)}</p>
+      <Drills block={block} />
+    </div>
+  );
+}
+
+function Drills({ block }: { block: Prescription }) {
+  return (
+    <>
+      {block.drills.map((d) => (
+        <div key={d.id} className="prose">
+          <h3>Drill: {d.name}</h3>
+          <p>{plain(d.how)}</p>
+          <p><strong>First:</strong> {plain(d.build)}</p>
+          <p><strong>Then:</strong> {plain(d.transfer)}</p>
+          <p className="muted">{plain(d.why)}</p>
+          {d.feelsWorse && <p className="caution">This usually looks worse while you do it. That is the drill working.</p>}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Finds the plan being run and hands it over once, so nothing shifts mid-session. */
+export function RunPage() {
+  const { plan, latest, focus } = useStore();
+  const { home } = useNav();
+  const [practice] = useState(() => plan(length));
+  if (!practice || !latest) return null;
+  const topic = focus ? headlineFor(focus, null).topic : 'a measured set';
+  return (
+    <Runner
+      practice={practice} topic={topic}
+      planKey={runKey(latest.session.id, length, focus)}
+      onExit={() => home('today')}
+    />
+  );
+}
+
+/**
+ * The bay screen: one block, a clock you can read from the mat, one big button.
+ *
+ * Time comes from timestamps (see runState), so a locked phone, a reload or a
+ * visit to another app costs nothing. The screen is held awake while it runs.
+ */
+function Runner({ practice, planKey, topic, onExit }: {
+  practice: PracticeSession; planKey: string; topic: string; onExit: () => void;
+}) {
+  const { close } = useNav();
+  const [state, setState] = useState<RunState>(() => loadRun(planKey) ?? fresh(planKey, Date.now()));
+  const [now, setNow] = useState(() => Date.now());
+  const buzzed = useRef<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const ended = useRef(false);
+
+  useEffect(() => { if (!ended.current) saveRun(state); }, [state]);
+
+  const running = state.since !== null && !state.done;
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running || !('wakeLock' in navigator)) return;
+    let live = true;
+    let lock: WakeLockSentinel | null = null;
+    const hold = async () => {
+      try {
+        const got = await navigator.wakeLock.request('screen');
+        if (live) lock = got; else void got.release();
+      } catch { /* refused or unsupported; the clock still works */ }
+    };
+    void hold();
+    const onVisible = () => { if (document.visibilityState === 'visible') void hold(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', onVisible);
+      void lock?.release().catch(() => {});
+    };
+  }, [running]);
+
+  const blocks = practice.blocks;
+  const block = blocks[Math.min(state.block, blocks.length - 1)];
+  const allotted = (block?.minutes ?? 0) * 60_000;
+  const spent = elapsed(state, now);
+  const left = allotted - spent;
+  const over = left < 0;
+
+  useEffect(() => {
+    if (over && running && buzzed.current !== state.block) {
+      buzzed.current = state.block;
+      try { navigator.vibrate?.(250); } catch { /* no motor */ }
+    }
+  }, [over, running, state.block]);
+
+  const act = (f: (s: RunState, t: number) => RunState) => {
+    const t = Date.now();
+    setNow(t);
+    setState((s) => f(s, t));
+  };
+  const move = (f: (s: RunState, t: number) => RunState) => {
+    act(f);
+    heading.current?.closest('.overlay')?.scrollTo({ top: 0 });
+    heading.current?.focus({ preventScroll: true });
+  };
+  const finish = () => { ended.current = true; saveRun(null); onExit(); };
+
+  if (state.done || !block) {
+    return (
+      <div className="runner">
+        <div className="pad runner-main">
+          <h1 tabIndex={-1} ref={heading}>That is {formatClock(totalSpent(state))} on {topic}.</h1>
+          <p>
+            Now export it. In TrackMan, open Table View, then File Options, then TrackMan CSV. Add that file
+            here and this page will tell you whether it worked.
+          </p>
+          <ul className="rows">
+            {blocks.map((b, i) => (
+              <li key={b.id} className="row">
+                <span className="grow title">{plain(b.title)}</span>
+                <span>{formatClock(state.spent[i] ?? 0)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="runner-nav pad"><span /><button type="button" className="button main" onClick={finish}>Done</button></div>
+      </div>
+    );
+  }
+
+  const ticked = state.ticked[state.block] ?? [];
+  const last = state.block + 1 === blocks.length;
+  return (
+    <div className="runner">
+      <div className="overlay-top">
+        <button type="button" className="button" onClick={close}>Leave</button>
+        <p className="muted" style={{ flex: 1, textAlign: 'center' }}>{state.block + 1} of {blocks.length}</p>
+        <button type="button" className="button" onClick={() => act(running ? pause : resume)}>{running ? 'Pause' : 'Resume'}</button>
+      </div>
+      <div className="runner-clock">
+        <div className="fill" style={{ width: `${allotted ? Math.min(100, (spent / allotted) * 100) : 0}%` }} aria-hidden="true" />
+        <div className="pad">
+          <span className={over ? 'runner-time over' : 'runner-time'} role="timer" aria-live="off">
+            {over ? '+' : ''}{formatClock(left)}
+          </span>
+          <span>{running ? (over ? 'over' : `of ${block.minutes} min`) : 'paused'}</span>
+        </div>
+      </div>
+      <div className="pad runner-main">
+        <div>
+          <h1 tabIndex={-1} ref={heading}>{plain(block.title)}</h1>
+          <p className="muted">{block.mode.name}{block.shots > 0 ? `, ${plural(block.shots, 'shot')}` : ''}</p>
+        </div>
+        <div>
+          {block.setup.map((step, i) => (
+            <label key={step} className="check">
+              <input type="checkbox" checked={ticked.includes(i)} onChange={() => setState((s) => toggle(s, i))} />
+              <span>{plain(step)}</span>
+            </label>
+          ))}
+        </div>
+        <p><strong>Aim for:</strong> {plain(block.success)}</p>
+        {block.drills.length > 0 && (
+          <details>
+            <summary>{block.drills.length === 1 ? `Drill: ${block.drills[0]!.name}` : `${capital(plural(block.drills.length, 'drill'))} for this`}</summary>
+            <Drills block={block} />
+          </details>
+        )}
+      </div>
+      <div className="runner-nav pad">
+        <button type="button" className="button" disabled={state.block === 0} onClick={() => move(back)}>Back</button>
+        <button type="button" className="button main" onClick={() => move((s, t) => next(s, t, blocks.length))}>
+          {last ? 'Finish' : 'Next'}
+        </button>
+      </div>
+    </div>
+  );
+}

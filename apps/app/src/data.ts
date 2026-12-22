@@ -1,0 +1,274 @@
+import {
+  buildClubProfiles, buildTrends, buildYardageBook, carryFactor, compareClubs, diagnoseSession,
+  evaluateTargets, findingKey, markImplausible, markMishits, markUnusable, prescribePractice,
+  trendableClubs, buildBaseline, NO_CONDITIONS,
+  type Club, type ClubProfile, type ClubYardage, type Finding, type PracticeDuration,
+  type PracticeSession, type PracticeTarget, type SessionReport, type Shot, type ShotSession,
+  type TargetResult, type Trend,
+} from '@swinglab/core';
+import type { Group } from './components/Field.js';
+import { loadTargets } from './storage.js';
+
+/**
+ * Everything the screens show that spans more than one engine call.
+ *
+ * Kept apart from React so the rules (which sessions count towards a club,
+ * what makes a season "better", which problem a plan opens with) can be tested
+ * without a screen.
+ */
+
+/** Newest practice first; undated sessions last, whatever order they came in. */
+export function newestFirst<T extends { session: ShotSession }>(list: T[]): T[] {
+  return [...list].sort((a, b) =>
+    (b.session.startedAt?.getTime() ?? -Infinity) - (a.session.startedAt?.getTime() ?? -Infinity) || 0);
+}
+
+/** The engine writes flags onto the shots it is given, so it gets its own. */
+export const cloneSession = (s: ShotSession): ShotSession =>
+  ({ ...s, shots: s.shots.map((x) => ({ ...x, flags: [] })) });
+
+export interface Read { session: ShotSession; report: SessionReport }
+
+export function read(session: ShotSession, all: ShotSession[]): Read {
+  const own = cloneSession(session);
+  const baseline = buildBaseline(all, { upTo: session.startedAt });
+  return { session: own, report: diagnoseSession(own, { baseline }) };
+}
+
+/* ------------------------------------------------------------------ focus */
+
+/** A finding about a gap is only real if both clubs were hit in full. */
+function falseGap(f: Finding, report: SessionReport): boolean {
+  if (!f.id.startsWith('gap-')) return false;
+  const partial = new Set<string>(report.yardageBook.omitted.map((o) => o.club));
+  return f.evidence.some((e) => e.label.endsWith(' carry') && partial.has(e.label.slice(0, -6)));
+}
+
+/** Problems with nothing upstream of them, biggest first. */
+export function causes(report: SessionReport): Finding[] {
+  return report.priorities
+    .filter((p) => p.explainedBy === null && !falseGap(p.finding, report))
+    .map((p) => p.finding);
+}
+
+/**
+ * A plan that opens with the chosen problem and ends by measuring it.
+ *
+ * The engine orders blocks by the kind of practice they are, which put a
+ * driver problem third behind 7-iron work on the very session where the driver
+ * was the headline. The chosen block goes straight after the warm-up, and the
+ * closing recorded set uses the same club, so the next import can tell whether
+ * the hour worked.
+ */
+export function planFor(report: SessionReport, focus: Finding | null, duration: PracticeDuration): PracticeSession {
+  const profiles = focus?.club
+    ? report.profiles.map((p) => (p.club === focus.club ? { ...p, shotCount: 1e6 } : p))
+    : report.profiles;
+  const others = causes(report).filter((f) => f !== focus);
+  const plan = prescribePractice(focus ? [focus, ...others] : [], profiles, {
+    duration,
+    strikeQuality: report.strike.total >= 10 ? report.strike.qualityShare * 100 : null,
+    unusableRate: report.shotCount
+      ? ((report.discardedCount - report.unreadableCount) / report.shotCount) * 100 : null,
+  });
+  if (!focus) return plan;
+  const blocks = [...plan.blocks];
+  const at = blocks.findIndex((b) =>
+    b.addresses.includes(focus.id) && (b.club === focus.club || !focus.club || !b.club));
+  if (at > 1) blocks.splice(1, 0, ...blocks.splice(at, 1));
+  return { ...plan, blocks };
+}
+
+export const runKey = (sessionId: string, duration: PracticeDuration, focus: Finding | null): string =>
+  `${sessionId}:${duration}:${focus ? findingKey(focus) : 'none'}`;
+
+/* -------------------------------------------------------------- last time */
+
+/**
+ * Did the last plan work?
+ *
+ * Looks back to the newest earlier session whose targets this one can actually
+ * measure. A target nobody hit a ball at is not a miss, and "no duffs" is not
+ * an achievement when there were none to begin with.
+ */
+export function lastTime(session: ShotSession, all: ShotSession[]): { since: Date | null; results: TargetResult[] } | null {
+  const i = all.findIndex((s) => s.id === session.id);
+  if (i < 0) return null;
+  for (const earlier of all.slice(i + 1)) {
+    const saved = loadTargets(earlier.id) as PracticeTarget[] | null;
+    if (!saved?.length) continue;
+    const seen = new Set<string>();
+    const targets = saved.filter((t) => {
+      if (!t?.id || seen.has(t.id) || (t.metric === 'unusableRate' && !t.baseline)) return false;
+      seen.add(t.id);
+      return true;
+    });
+    const results = evaluateTargets(targets, cloneSession(session)).filter((r) => r.met !== null);
+    if (results.length > 0) return { since: earlier.startedAt, results };
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------- bag */
+
+export interface BagClub {
+  club: Club;
+  shots: Shot[];
+  profile: ClubProfile;
+  yardage: ClubYardage | null;
+}
+export interface Bag { clubs: BagClub[]; partial: Club[] }
+
+const SESSIONS_PER_CLUB = 6;
+
+/**
+ * What each club does, over recent sessions rather than one afternoon.
+ *
+ * Shots played to a set distance are left out: a wedge worked through 60, 70
+ * and 80 yards has no "carry". Each session is put into the air of the newest
+ * one, so a number here is the number the bay will show. If the newest session
+ * disagrees with the history by ten yards the club has changed, and the
+ * history is about a different club.
+ */
+export function buildBag(sessions: ShotSession[]): Bag {
+  const here = carryFactor(sessions[0]?.conditions ?? NO_CONDITIONS);
+  const full = new Map<Club, Shot[][]>();
+  const partial = new Set<Club>();
+
+  for (const session of sessions) {
+    const own = cloneSession(session).shots;
+    const k = here / carryFactor(session.conditions ?? NO_CONDITIONS);
+    const scale = (v: number | null) => (v === null ? null : v * k);
+    const shots = own.map((s) => ({ ...s, carry: scale(s.carry), total: scale(s.total) }));
+    markImplausible(shots); markUnusable(shots); markMishits(shots);
+    const by = new Map<Club, Shot[]>();
+    for (const s of shots) {
+      if (!s.club || s.club === 'unknown' || s.club === 'Putt') continue;
+      if (s.targetDistance !== null) { partial.add(s.club); continue; }
+      if (s.carry === null) continue;
+      by.set(s.club, [...(by.get(s.club) ?? []), s]);
+    }
+    for (const [club, list] of by) {
+      const have = full.get(club) ?? [];
+      if (have.length < SESSIONS_PER_CLUB) full.set(club, [...have, list]);
+    }
+  }
+
+  const clubs: BagClub[] = [];
+  for (const [club, lists] of full) {
+    const [latest] = lists;
+    let shots = lists.flat();
+    const recent = latest && latest.length >= 8 ? buildYardageBook(latest).clubs[0] : undefined;
+    const pooled = buildYardageBook(shots).clubs[0];
+    if (recent && (!pooled || Math.abs(recent.typical - pooled.typical) >= 10)) shots = latest!;
+    const profile = buildClubProfiles(shots)[0];
+    if (!profile) continue;
+    clubs.push({ club, shots, profile, yardage: buildYardageBook(shots).clubs[0] ?? null });
+  }
+  clubs.sort((a, b) => compareClubs(a.club, b.club));
+  return { clubs, partial: [...partial].filter((c) => !full.has(c)).sort(compareClubs) };
+}
+
+/* ---------------------------------------------------------------- drawing */
+
+/** Below this the outline swings about from week to week; the dots do not. */
+const OUTLINE_SHOTS = 10;
+
+export function groupOf(club: Club, shots: Shot[], profile: ClubProfile | undefined, plays: number | null): Group {
+  const d = profile?.dispersion ?? null;
+  const around = !!profile && profile.distinctTargets > 1 && profile.carryError.n >= 3;
+  const enough = !!profile && profile.representativeCount >= OUTLINE_SHOTS;
+  return {
+    club, shots, plays, around,
+    outline: d && enough
+      ? {
+          centreSide: d.centreSide, width: d.width,
+          centreCarry: around ? profile!.carryError.median : d.centreCarry,
+          depth: around ? 4 * profile!.carryError.mad : d.depth,
+        }
+      : null,
+  };
+}
+
+export function sessionGroups(r: Read): Group[] {
+  const by = new Map<Club, Shot[]>();
+  for (const s of r.session.shots) {
+    if (!s.club || s.club === 'unknown' || s.club === 'Putt') continue;
+    by.set(s.club, [...(by.get(s.club) ?? []), s]);
+  }
+  return [...by].sort((a, b) => compareClubs(a[0], b[0])).map(([club, shots]) => {
+    const profile = r.report.profiles.find((p) => p.club === club);
+    const carry = profile?.carry.median;
+    return groupOf(club, shots, profile, Number.isFinite(carry) ? carry! : null);
+  });
+}
+
+/* --------------------------------------------------------------- progress */
+
+export type Direction = 'better' | 'slipping' | 'mixed' | 'holding' | 'unknown';
+export interface Movement { trend: Trend; from: number; to: number; moved: 'better' | 'worse' | null }
+export interface Progress { direction: Direction; movements: Movement[] }
+
+const JUDGED = ['carryConsistency', 'strikeConsistency', 'faceToPath'];
+
+const middle = (values: number[]): number => {
+  const v = [...values].sort((a, b) => a - b);
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
+};
+
+/**
+ * One honest answer to "am I getting better?".
+ *
+ * Only the three things practice changes are judged: how tight the distance
+ * is, how tight the strike is, and how square the face is. The first half of
+ * the history is compared with the second, and a spread has to move by two and
+ * a half times its own uncertainty, because over a dozen shots a spread
+ * wanders by a third with no help from anybody. Simulated players who never
+ * change read as "holding" 85% of the time; counting any trend the charts
+ * called significant, that was 3%.
+ */
+export function progress(sessions: ShotSession[]): Progress {
+  const free = sessions
+    .map((s) => ({ ...s, shots: s.shots.filter((x) => x.targetDistance === null) }))
+    .filter((s) => s.shots.length > 0);
+  const movements: Movement[] = [];
+  for (const club of trendableClubs(free)) {
+    for (const trend of buildTrends(free, club)) {
+      if (!JUDGED.includes(trend.metric)) continue;
+      const half = Math.floor(trend.points.length / 2);
+      if (half === 0) continue;
+      const first = trend.points.slice(0, half);
+      const last = trend.points.slice(-half);
+      const n = (p: typeof first) => p.reduce((sum, x) => sum + x.n, 0);
+      let from = middle(first.map((p) => p.value));
+      let to = middle(last.map((p) => p.value));
+      let moved = false;
+      if (trend.metric === 'faceToPath') {
+        from = Math.abs(from); to = Math.abs(to);
+        moved = Math.abs(to - from) >= 1.5;
+      } else {
+        const noise = Math.hypot(from * Math.sqrt(1.36 / n(first)), to * Math.sqrt(1.36 / n(last)));
+        moved = trend.significant && Math.abs(to - from) >= 2.5 * noise;
+      }
+      movements.push({ trend, from, to, moved: moved ? (to < from ? 'better' : 'worse') : null });
+    }
+  }
+  const up = movements.some((m) => m.moved === 'better');
+  const down = movements.some((m) => m.moved === 'worse');
+  const direction: Direction = movements.length === 0 ? 'unknown'
+    : up && down ? 'mixed' : up ? 'better' : down ? 'slipping' : 'holding';
+  const size = (m: Movement) => m.trend.points.reduce((s, p) => s + p.n, 0);
+  movements.sort((a, b) => Number(!!b.moved) - Number(!!a.moved) || size(b) - size(a));
+  return { direction, movements };
+}
+
+/** Same shots under another file name: the export was saved or sent twice. */
+export function sameShots(a: ShotSession, b: ShotSession): boolean {
+  if (a.shots.length !== b.shots.length || a.shots.length < 3) return false;
+  if ((a.startedAt?.getTime() ?? 0) !== (b.startedAt?.getTime() ?? 0)) return false;
+  return a.shots.every((s, i) => {
+    const t = b.shots[i]!;
+    return s.club === t.club && s.carry === t.carry && s.side === t.side && s.ballSpeed === t.ballSpeed;
+  });
+}

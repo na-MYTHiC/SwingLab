@@ -36,9 +36,17 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       });
     }).catch(() => {});
 
+    void Promise.all([navigator.serviceWorker.ready, document.fonts?.ready]).then(([reg]) => {
+      const keep = performance.getEntriesByType('resource')
+        .map((e) => e.name).filter((u) => u.startsWith(location.origin) && !u.includes('sw.js'));
+      reg.active?.postMessage({ keep });
+    });
+
     // Reload once when the new worker takes over, so the visible version
     // always matches the code that is actually running.
-    let reloading = false;
+    // The first install also takes over, with nothing stale to replace, and
+    // reloading then would pull the page out from under a new visitor.
+    let reloading = !navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading) return;
       reloading = true;

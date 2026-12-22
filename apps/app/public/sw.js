@@ -27,6 +27,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'skip-waiting') self.skipWaiting();
+  // The first visit loads its fonts and script before this worker exists, so
+  // the page hands over what it fetched. Offline then works from visit one.
+  if (Array.isArray(event.data?.keep)) {
+    event.waitUntil(caches.open(CACHE).then((c) =>
+      Promise.all(event.data.keep.map((url) => c.match(url).then((hit) => hit || c.add(url).catch(() => {}))))));
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -49,13 +55,14 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
           return response;
         })
-        .catch(() => caches.match(request).then((hit) => hit ?? caches.match('./'))),
+        .catch(() => caches.match(request, { ignoreVary: true }).then((hit) => hit ?? caches.match('./', { ignoreVary: true }))),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then(
+    // File names carry a content hash, so a differing Vary header changes nothing.
+    caches.match(request, { ignoreVary: true }).then(
       (hit) =>
         hit ??
         fetch(request).then((response) => {

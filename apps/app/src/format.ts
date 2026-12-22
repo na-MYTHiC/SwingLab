@@ -56,3 +56,12 @@ export function sessionKindLabel(kind: string): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "Sat 24 August": a day you remember, not a timestamp. */
+export function dayDate(date: Date | null): string {
+  if (!date) return 'Undated session';
+  const thisYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short', day: 'numeric', month: 'long', ...(thisYear ? {} : { year: 'numeric' }),
+  });
+}

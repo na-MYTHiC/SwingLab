@@ -1,0 +1,254 @@
+import { useMemo, useState } from 'react';
+import {
+  buildClubProfiles, trackManIndices, type Club, type ClubProfile, type ClubYardage, type Shot,
+} from '@swinglab/core';
+import { groupOf } from '../data.js';
+import { capital, clubFor, clubName, sideways } from '../golf.js';
+import { dayDate, num, plural } from '../format.js';
+import { useNav } from '../nav.js';
+import { useStore } from '../store.js';
+import { Chevron } from './bits.js';
+import { Face, Pattern, Range, plottable } from './Field.js';
+
+const FLAG = 'swinglab.flag';
+
+/** The bag, lying where it lands, and a flag to ask it questions with. */
+export function Clubs() {
+  const { bag, zone } = useStore();
+  const { open } = useNav();
+  const book = useMemo(() => bag.clubs.flatMap((c) => (c.yardage ? [c.yardage] : [])), [bag]);
+  const groups = useMemo(
+    () => bag.clubs.map((c) => groupOf(c.club, c.shots, c.profile, c.yardage?.typical ?? null)),
+    [bag],
+  );
+  const [flag, setFlag] = useState(() => {
+    try { return Number(localStorage.getItem(FLAG)) || 150; } catch { return 150; }
+  });
+  const put = (yards: number) => {
+    const v = Math.min(300, Math.max(40, Math.round(yards)));
+    setFlag(v);
+    try { localStorage.setItem(FLAG, String(v)); } catch { /* back to 150 next time */ }
+  };
+  const answer = clubFor(flag, book);
+
+  return (
+    <div className="view">
+      <header className="top pad"><h1>Clubs</h1></header>
+      <div className="split">
+        <div className="side">
+          {groups.length > 0 && (
+            <Range
+              groups={groups} onClub={(club) => open({ name: 'club', club, sessionId: null })}
+              {...(answer ? { flag, onFlag: put } : {})}
+            />
+          )}
+        </div>
+        <div className="pad">
+          {answer && (
+            <section aria-label="Which club?">
+              <div className="ask">
+                <button type="button" className="step" onClick={() => put(flag - 5)} aria-label="5 yards shorter">&minus;</button>
+                <output aria-live="polite">{flag} <small>yards</small></output>
+                <button type="button" className="step" onClick={() => put(flag + 5)} aria-label="5 yards longer">+</button>
+              </div>
+              <p className="answer" aria-live="polite">{answer}</p>
+            </section>
+          )}
+          {bag.clubs.length > 0 && (
+            <section className="section">
+              <h2>What each one carries</h2>
+              <ul className="rows">
+                {bag.clubs.map((c) => (
+                  <li key={c.club}>
+                    <button type="button" className="row" onClick={() => open({ name: 'club', club: c.club, sessionId: null })}>
+                      <span className="grow">
+                        <span className="title">{capital(clubName(c.club))}</span>
+                        <span className="sub">{c.yardage ? aimLine(c.yardage) : `Only ${plural(c.shots.length, 'shot')} so far`}</span>
+                      </span>
+                      {c.yardage && <span className="end">{c.yardage.typical}</span>}
+                      <Chevron />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {bag.clubs.length === 0 && bag.partial.length === 0 && (
+            <section className="lead">
+              <h1>No clubs yet.</h1>
+              <p>TrackMan did not record which club you were hitting. Pick the club on the bay screen and it will show up here.</p>
+            </section>
+          )}
+          {bag.partial.length > 0 && (
+            <p className="note">
+              {capital(list(bag.partial.map(clubName)))} {bag.partial.length === 1 ? 'has' : 'have'} only been hit to set
+              distances, so there is no full number yet.
+            </p>
+          )}
+          {zone.cells.length > 0 && (
+            <section className="section">
+              <h2>When you aim at a distance</h2>
+              <p>{Math.abs(Math.round(zone.overallBias)) < 2 ? 'You are on the number' : `You usually finish ${plural(Math.abs(Math.round(zone.overallBias)), 'yard')} ${zone.overallBias < 0 ? 'short' : 'long'}`}, over {plural(zone.shots, 'shot')} at set targets.</p>
+              <details>
+              <summary>Each distance</summary>
+              <ul className="rows">
+                {zone.cells.map((c) => (
+                  <li key={`${c.club}${c.target}`} className="row">
+                    <span className="grow">
+                      <span className="title">{c.target} yards</span>
+                      <span className="sub">{capital(clubName(c.club))}, {plural(c.shots, 'shot')}</span>
+                    </span>
+                    <span>{Math.round(c.bias) === 0 ? 'on it' : `${Math.abs(Math.round(c.bias))} ${c.bias < 0 ? 'short' : 'long'}`}</span>
+                  </li>
+                ))}
+              </ul>
+              </details>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const list = (names: string[]): string =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+function aimLine(y: ClubYardage): string {
+  const aim = Math.round(Math.abs(y.aimYards));
+  return y.aimSide === 'straight' || aim < 1 ? 'Aim straight' : `Aim ${plural(aim, 'yard')} ${y.aimSide}`;
+}
+
+/** One club: its pattern, any shot in it, and what the numbers were. */
+export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | null }) {
+  const { bag, readOf } = useStore();
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const source = useMemo((): { shots: Shot[]; profile: ClubProfile | undefined; yardage: ClubYardage | null; note: string } | null => {
+    if (sessionId === null) {
+      const c = bag.clubs.find((x) => x.club === club);
+      return c ? { ...c, note: `${plural(c.shots.length, 'shot')} from your recent sessions` } : null;
+    }
+    const r = readOf(sessionId);
+    if (!r) return null;
+    const shots = r.session.shots.filter((s) => s.club === club);
+    return {
+      shots, profile: r.report.profiles.find((p) => p.club === club) ?? buildClubProfiles(shots)[0],
+      yardage: r.report.yardageBook.clubs.find((y) => y.club === club) ?? null,
+      note: `${plural(shots.length, 'shot')} on ${dayDate(r.session.startedAt)}`,
+    };
+  }, [bag, readOf, club, sessionId]);
+  if (!source) return null;
+
+  const { shots, profile: p, yardage: y } = source;
+  const drawn = shots.filter(plottable);
+  const shot = shots.find((s) => s.id === picked) ?? null;
+  const group = { ...groupOf(club, shots, p, null), focus: false };
+  const o = group.outline;
+  const tm = trackManIndices(shots);
+
+  return (
+    <div className="split">
+      <div className="side">
+        <Pattern group={group} picked={picked} onPick={setPicked} height={400} />
+        <div className="pad" style={{ minHeight: 84, paddingTop: 12 }} aria-live="polite">
+          {shot ? (
+            <p>
+              <strong>{num(shot.carry ?? NaN, 0)} yards, {shot.side === null ? 'no direction' : sideways(shot.side)}.</strong>{' '}
+              {shotLine(shot)}
+            </p>
+          ) : drawn.length > 0 && (
+            <p>
+              {o && !group.around ? `About 8 in 10 land in a patch ${Math.round(o.width)} yards wide and ${Math.round(o.depth)} deep. ` : ''}
+              <span className="muted">Tap a ball to see that shot.</span>
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="pad">
+        <p className="muted">{source.note}</p>
+        {y && (
+          <section className="section" style={{ marginTop: 14 }}>
+            <dl className="facts">
+              <Fact label="Normally" value={y.typical} unit="yds" />
+              <Fact label="8 in 10 beat" value={y.plays} unit="yds" />
+              <Fact label="At its best" value={y.flushed} unit="yds" />
+            </dl>
+            <p style={{ marginTop: 14 }}>
+              {aimLine(y)}.{y.missSide !== 'straight' && y.missYards >= 4 ? ` Its worst misses go ${y.missSide}, by about ${y.missYards} yards.` : ''}
+            </p>
+          </section>
+        )}
+        <section className="section">
+          <h2>Where you strike it</h2>
+          {shots.filter((s) => s.impactOffset !== null).length >= 3
+            ? <Face shots={shots} club={club} />
+            : <p className="muted">TrackMan did not record strike location for enough of these.</p>}
+        </section>
+        {p && (
+          <section className="section">
+            <h2>Typical numbers</h2>
+            <dl className="facts" style={{ marginTop: 10 }}>
+              <Fact label="Club speed" value={p.clubSpeed.median} dp={1} unit="mph" />
+              <Fact label="Ball speed" value={p.ballSpeed.median} dp={1} unit="mph" />
+              <Fact label="Smash" value={p.smashFactor.median} dp={2} />
+              <Fact label="Launch" value={p.launchAngle.median} dp={1} unit="°" />
+              <Fact label="Spin" value={p.spinRate.median} unit="rpm" />
+              <Fact label="Attack" value={p.attackAngle.median} dp={1} unit="°" sign />
+              <Fact label="Path" value={p.clubPath.median} dp={1} unit="°" sign />
+              <Fact label="Face to path" value={p.faceToPath.median} dp={1} unit="°" sign />
+              <Fact label="TrackMan smash" value={tm.smashIndex ?? NaN} unit="%" />
+            </dl>
+          </section>
+        )}
+        <section className="section">
+          <details>
+            <summary>Every shot</summary>
+            <div className="table-wrap" role="region" aria-label="Every shot" tabIndex={0}>
+              <table>
+                <thead><tr><th>Carry</th><th>Side</th><th>Ball</th><th>Spin</th><th>Smash</th></tr></thead>
+                <tbody>
+                  {shots.map((s) => (
+                    <tr key={s.id} aria-selected={s.id === picked}>
+                      <td>
+                        {num(s.carry ?? NaN, 0)}
+                        {s.flags.includes('mishit') && <span className="muted"> mishit</span>}
+                        {(s.flags.includes('unusable') || s.flags.includes('implausible')) && <span className="muted"> left out</span>}
+                      </td>
+                      <td>{s.side === null ? '–' : sideways(s.side)}</td>
+                      <td>{num(s.ballSpeed ?? NaN, 0)}</td>
+                      <td>{num(s.spinRate ?? NaN, 0)}</td>
+                      <td>{num(s.smashFactor ?? NaN, 2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function shotLine(s: Shot): string {
+  const bits: string[] = [];
+  if (s.ballSpeed !== null) bits.push(`Ball ${num(s.ballSpeed, 0)} mph`);
+  if (s.launchAngle !== null) bits.push(`launch ${num(s.launchAngle, 0)}°`);
+  if (s.spinRate !== null) bits.push(`spin ${num(s.spinRate, 0)}`);
+  if (s.faceToPath !== null) {
+    const v = Math.round(s.faceToPath * 10) / 10;
+    bits.push(v === 0 ? 'face square to path' : `face ${Math.abs(v)}° ${v > 0 ? 'open' : 'closed'} to path`);
+  }
+  return bits.length > 0 ? `${capital(bits.join(', '))}.` : '';
+}
+
+function Fact({ label, value, unit = '', dp = 0, sign = false }: { label: string; value: number; unit?: string; dp?: number; sign?: boolean }) {
+  if (!Number.isFinite(value)) return null;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{sign && value > 0 ? '+' : ''}{num(value, dp)}{unit === '°' ? '°' : unit && <small> {unit}</small>}</dd>
+    </div>
+  );
+}
