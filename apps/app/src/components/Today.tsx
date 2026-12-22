@@ -8,7 +8,7 @@ import { useStore } from '../store.js';
 import { AddFiles, Chevron, Verdict } from './bits.js';
 import { Face, Pattern } from './Field.js';
 import { Bar, Gauge, LevelStrip, QuestList } from './game-bits.js';
-import { Scene } from './Scene.js';
+import { Flying, longest } from './Scene.js';
 
 const ABOUT_STRIKE = /^strike-/;
 
@@ -54,15 +54,11 @@ export function Today() {
     <div className="view">
       <div className="hero">
         <div className="hero-top pad"><LevelStrip career={career} onClick={() => go('progress')} /></div>
-        {face
-          ? <Face shots={mine!.shots} club={mine!.club} />
-          : (
-            <Scene
-              height={height} target={Math.round(main?.plays ?? longest(session.shots))}
-              groups={groups.length ? groups.map((g) => ({ shots: g.shots, hot: g === main })) : [{ shots: session.shots, hot: true }]}
-              label={mine ? `Your ${plural(mine.shots.length, 'shot')} in flight, seen from behind the tee` : 'Your shots in flight, seen from behind the tee'}
-            />
-          )}
+        <Flying
+          level={0} height={height} target={Math.round(main?.plays ?? longest(session.shots))}
+          groups={groups.length ? groups.map((g) => ({ shots: g.shots, hot: g === main })) : [{ shots: session.shots, hot: true }]}
+          label={mine ? `Your ${plural(mine.shots.length, 'shot')} in flight, seen from behind the tee` : 'Your shots in flight, seen from behind the tee'}
+        />
       </div>
 
       <div className="pad hero-words lead">
@@ -90,9 +86,10 @@ export function Today() {
 
       <div className="pad">
         <div className="two section">
-          {(ideal || test) && (
+          {(ideal || test || face) && (
             <section className="panel">
               <h2>What good looks like</h2>
+              {face && <div style={{ marginTop: 12 }}><Face shots={mine!.shots} club={mine!.club} /></div>}
               {ideal && <Gauge {...ideal} />}
               {test && test.today !== null && (
                 <p style={{ marginTop: 6 }}>
@@ -146,7 +143,6 @@ export function Today() {
   );
 }
 
-const longest = (shots: { carry: number | null }[]) => Math.max(60, ...shots.map((s) => s.carry ?? 0)) * 0.9;
 
 /** Shots at set distances, drawn around one flag. */
 export function AroundTargets() {

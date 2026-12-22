@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { handicapRangeText, type Achievement } from '@swinglab/core';
 import { capital, clubName } from '../golf.js';
-import type { Direction, Movement } from '../data.js';
+import { sessionGroups, type Direction, type Movement } from '../data.js';
 import { dayDate, num, plural, shortDate } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
 import { Verdict } from './bits.js';
-import { useWidth } from './Field.js';
+import { plottable, useWidth } from './Field.js';
+import { Scene, longest } from './Scene.js';
 import { LevelStrip, Medal, Ring } from './game-bits.js';
 
 const SAY: Record<Direction, string> = {
@@ -189,8 +190,18 @@ export function Results({ id }: { id: string }) {
   if (!r) return null;
   const score = r.report.score?.total ?? null;
   const hits = last?.results.filter((x) => x.met).length ?? 0;
+  const groups = sessionGroups(r);
+  const most = [...groups].sort((a, b) => b.shots.length - a.shots.length)[0];
   return (
     <div className="results pad">
+      {r.session.shots.some(plottable) && (
+        <div className="hero backdrop">
+          <Scene
+            height={380} target={Math.round(most?.plays ?? longest(r.session.shots))} label="This session's shots in flight, seen from behind the tee"
+            groups={groups.length ? groups.map((g) => ({ shots: g.shots, hot: g === most })) : [{ shots: r.session.shots, hot: true }]}
+          />
+        </div>
+      )}
       <div>
         <p className="muted">{dayDate(r.session.startedAt)}</p>
         <h1>{score === null ? 'Session added' : score >= 85 ? 'Outstanding session' : score >= 70 ? 'Strong session' : score >= 50 ? 'Solid work' : 'One to build on'}</h1>

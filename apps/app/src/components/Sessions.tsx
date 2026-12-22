@@ -12,7 +12,8 @@ import { useStore } from '../store.js';
 import { buildStamp } from '../version.js';
 import { AddFiles, Chevron, Verdict } from './bits.js';
 import { Ring } from './game-bits.js';
-import { Range, Thumb, type Group } from './Field.js';
+import { Flying, longest } from './Scene.js';
+import { Range, Thumb, plottable, type Group } from './Field.js';
 import { TargetRows } from './Today.js';
 
 /** Raw shots are enough for a row's picture; no need to analyse a year of them. */
@@ -83,6 +84,7 @@ export function SessionPage({ id }: { id: string }) {
   if (!r) return null;
   const { report, session } = r;
   const groups = sessionGroups(r);
+  const most = [...groups].sort((a, b) => b.shots.length - a.shots.length)[0];
   const found = causes(report);
   const air = report.conditions.raw ? describe(report.conditions) : null;
   const notes = [
@@ -99,6 +101,12 @@ export function SessionPage({ id }: { id: string }) {
   return (
     <div className="split">
       <div className="side">
+        {session.shots.some(plottable) && (
+          <Flying
+            close height={240} target={Math.round(most?.plays ?? longest(session.shots))} label="This session's shots in flight, seen from behind the tee"
+            groups={groups.length ? groups.map((g) => ({ shots: g.shots, hot: g === most })) : [{ shots: session.shots, hot: true }]}
+          />
+        )}
         {groups.length > 0 && <Range groups={groups} onClub={(club) => open({ name: 'club', club, sessionId: id })} />}
       </div>
       <div className="pad">

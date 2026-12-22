@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { Shot } from '@swinglab/core';
+import { useNav } from '../nav.js';
 import { plottable, useWidth } from './Field.js';
 
 /**
@@ -14,12 +15,14 @@ export interface Flights { shots: Shot[]; hot: boolean; label?: string; carry?: 
 
 const STEPS = 22;
 
-export function Scene({ groups, height, target, still = false, label }: {
+export function Scene({ groups, height, target, still = false, close = false, label }: {
   groups: Flights[];
   height: number;
   /** Where the green stands, in yards. */
   target: number;
   still?: boolean;
+  /** Nothing sits over the sky, so stand nearer and use the whole picture. */
+  close?: boolean;
   label: string;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -29,19 +32,19 @@ export function Scene({ groups, height, target, still = false, label }: {
     const far = Math.max(60, target);
     const back = far * 0.22;
     const up = far * 0.15;
-    const f = height * 1.42;
+    const f = height * (close ? 2 : 1.42);
     // Drop the horizon for high flights, or a wedge leaves through the roof.
     const peaks = groups.flatMap((g) => g.shots.filter(plottable).map((s) => {
       const high = s.apexHeight !== null && s.apexHeight > 5 ? s.apexHeight / 3 : s.carry! * 0.17;
       return ((high - up) * f) / (s.carry! * 0.6 + back);
     }));
-    const horizon = Math.min(height * 0.52, Math.max(height * 0.36, 86 + Math.max(0, ...peaks)));
+    const horizon = Math.min(height * 0.52, Math.max(height * (close ? 0.2 : 0.36), (close ? 22 : 86) + Math.max(0, ...peaks)));
     const at = (side: number, out: number, high = 0): [number, number] => {
       const d = Math.max(1, out + back);
       return [width / 2 + (side * f) / d, horizon + ((up - high) * f) / d];
     };
     return { far, horizon, f, back, at };
-  }, [width, height, target, groups]);
+  }, [width, height, target, groups, close]);
 
   const { at, far, horizon } = view;
   const p = (v: [number, number]) => `${v[0].toFixed(1)} ${v[1].toFixed(1)}`;
@@ -124,12 +127,12 @@ export function Scene({ groups, height, target, still = false, label }: {
                 <path
                   key={s.id} d={path(s)} pathLength={1}
                   className={`flight${s.flags.includes('mishit') || s.flags.includes('partial') ? ' poor' : ''}${still ? '' : ' fly'}`}
-                  style={still ? undefined : { animationDelay: `${Math.min(900, i * 45)}ms` }}
+                  style={still ? undefined : { animationDelay: `${Math.min(1300, i * 65)}ms` }}
                 />
               ))}
               {g.shots.filter(plottable).slice(-40).map((s, i) => {
                 const [x, y] = at(s.side!, s.carry!);
-                return <circle key={s.id} className={still ? 'spot' : 'spot land'} cx={x} cy={y} r={g.hot ? 3.4 : 2.4} style={still ? undefined : { animationDelay: `${650 + Math.min(900, i * 45)}ms` }} />;
+                return <circle key={s.id} className={still ? 'spot' : 'spot land'} cx={x} cy={y} r={g.hot ? 3.4 : 2.4} style={still ? undefined : { animationDelay: `${900 + Math.min(1300, i * 65)}ms` }} />;
               })}
             </g>
           ))}
@@ -138,6 +141,45 @@ export function Scene({ groups, height, target, still = false, label }: {
     </div>
   );
 }
+
+/**
+ * The scene, played every time it comes into view, with a button to play it again.
+ *
+ * Pages open on top of one another, and one underneath stays mounted. Playing on
+ * arrival alone meant Today's shots flew behind the results page and were down
+ * before it closed.
+ */
+export function Flying({ level, ...scene }: ComponentProps<typeof Scene> & {
+  /** How many pages are open when this one is on top. Leave out inside a page. */
+  level?: number;
+}) {
+  const { pages } = useNav();
+  const [mine] = useState(level ?? pages.length);
+  const covered = pages.length > mine;
+  const [play, setPlay] = useState(0);
+  const again = () => setPlay((n) => n + 1);
+  const was = useRef(covered);
+  useEffect(() => {
+    if (was.current && !covered) again();
+    was.current = covered;
+  }, [covered]);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') again(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+  return (
+    <div className="flying">
+      <Scene key={play} {...scene} />
+      <button type="button" className="replay" onClick={again} aria-label="Play the shots again">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500" /></svg>
+      </button>
+    </div>
+  );
+}
+
+/** Where to stand the green when no club's distance is known. */
+export const longest = (shots: { carry: number | null }[]) => Math.max(60, ...shots.map((s) => s.carry ?? 0)) * 0.9;
 
 /** A tree line that is the same every time, whatever the width. */
 function hills(width: number, base: number, tall: number, rough: number): string {

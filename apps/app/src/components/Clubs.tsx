@@ -8,6 +8,7 @@ import { dayDate, num, plural } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
 import { Bar, Gauge, Shield } from './game-bits.js';
+import { Flying, longest } from './Scene.js';
 import { Face, Pattern, Range, plottable } from './Field.js';
 
 const FLAG = 'swinglab.flag';
@@ -145,6 +146,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
 
   const { shots, profile: p, yardage: y } = source;
   const drawn = shots.filter(plottable);
+  const flights = [{ shots: drawn, hot: true }];
   const shot = shots.find((s) => s.id === picked) ?? null;
   const group = { ...groupOf(club, shots, p, null), focus: false };
   const o = group.outline;
@@ -160,6 +162,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
   return (
     <div className="split">
       <div className="side">
+        {drawn.length > 0 && <Flying close height={240} target={Math.round(y?.typical ?? longest(drawn))} groups={flights} label={`${plural(drawn.length, 'shot')} in flight, seen from behind the tee`} />}
         <Pattern group={group} picked={picked} onPick={setPicked} height={380} />
         <div className="pad" style={{ minHeight: 84, paddingTop: 12 }} aria-live="polite">
           {shot ? (
