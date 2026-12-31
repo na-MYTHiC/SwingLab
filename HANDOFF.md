@@ -59,8 +59,8 @@ scaffolding. It has never been compiled.
    strikes each get their own, and distance spread is treated as strike, speed
    or loft, whichever is driving it.
 5. `coach.ts` in the app prices each kind of problem across the last five
-   sessions with that club, newest counting most. One session alone made the
-   advice jump about: on the owner's five it led with face, strike, face, strike.
+   sessions with that club, newest counting most. One session alone made
+   the advice jump about from import to import.
 6. The plan saves targets, and the next session is checked against them.
 
 ### Reasons worth keeping
