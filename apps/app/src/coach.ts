@@ -48,9 +48,10 @@ export function family(id: string): string {
   if (/^(strike-|low-point|high-mishit|low-smash|below-tour|iron-positive)/.test(id)) return 'strike';
   if (/^(face-|path-|dispersion|aim-)/.test(id)) return 'direction';
   if (/^(carry-|launch-|dynamic-|spin-inconsistent)/.test(id)) return 'distance';
+  if (/^spin-/.test(id)) return 'spin';
   return id;
 }
-const FAMILY: Record<string, string> = { strike: 'Strike', direction: 'Direction', distance: 'Distance control' };
+const FAMILY: Record<string, string> = { strike: 'Strike', direction: 'Direction', distance: 'Distance control', spin: 'Spin', 'driver-negative-aoa': 'Hitting down' };
 
 export interface Problem {
   finding: Finding;
@@ -150,7 +151,7 @@ const LINES = [
 export function tourLines(p: ClubProfile, air: Conditions): TourLine[] {
   const pga = tourRow(p.club, 'pga');
   const from = buildOptimals(p, null, air)?.comparisons ?? [];
-  if (!pga && from.length === 0) return [];
+  if (from.length === 0) return [];
   const out: TourLine[] = [];
   for (const [key, label, unit, dp] of LINES) {
     const you = (p[key] as { median: number }).median;

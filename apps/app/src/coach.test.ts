@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ingest, NO_CONDITIONS, type Shot, type ShotSession } from '@swinglab/core';
 import { SAMPLE_SESSIONS } from './sample.js';
-import { buildBag, flagged, read, SEA_LEVEL } from './data.js';
+import { buildBag, causes, flagged, read, SEA_LEVEL } from './data.js';
 import {
   badList, clubLog, coachText, family, goodSwing, history, holds, problems, splitMiss, standing, tiring, tourLines,
 } from './coach.js';
@@ -33,8 +33,10 @@ const look = (all: ShotSession[]) => problems(all.map((s) => read(s, all)));
 
 describe('what to work on, over several sessions', () => {
   it('keeps to the problem that is always there when one odd day says otherwise', () => {
-    const always = (k: number, face = 1.2) => day(k, { strike: 11, face });
-    const odd = [always(0, 3.2), always(1), always(2), always(3)];
+    const tops = (every: number) => (i: number) => (i % every === 0 ? 'top' as const : null);
+    const odd = [day(0, { face: 3.4, bad: tops(6) }), ...[1, 2, 3].map((k) => day(k, { bad: tops(4) }))];
+    // On its own the newest session points at direction.
+    expect(family(causes(read(odd[0]!, odd).report)[0]!.id)).toBe('direction');
     expect(family(look(odd)[0]!.finding.id)).toBe('strike');
     expect(history(look(odd)[0]!)).toMatch(/in all 4 of your recent sessions/);
   });

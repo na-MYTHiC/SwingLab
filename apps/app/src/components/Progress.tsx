@@ -91,7 +91,7 @@ export function ProgressTab() {
 
 /** Every club against tour quality at this player's own speed. */
 function ToTour() {
-  const { bag } = useStore();
+  const { course: bag } = useStore();
   const rows = bag.clubs.flatMap((c) => {
     const s = c.profile.shotCount >= 5 ? standing(tourLines(c.profile, bag.air)) : null;
     return s && s.all >= 3 ? [{ club: c.club, s, bad: c.profile.mishitRate, n: c.shots.length }] : [];

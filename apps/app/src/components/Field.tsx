@@ -353,7 +353,7 @@ export function Face({ shots, club }: { shots: Shot[]; club: Club }) {
     <figure className="face">
       <svg
         viewBox="0 0 200 116" role="img"
-        aria-label={`${good.length} good strikes on the ${clubName(club)} face, average ${Math.abs(Math.round(typical))} millimeters toward the ${typical > 0 ? 'toe' : 'heel'}, and ${poor.length} bad ones`}
+        aria-label={`${good.length} good strikes on the ${clubName(club)} face${good.length ? `, average ${Math.abs(Math.round(typical))} millimeters toward the ${typical > 0 ? 'toe' : 'heel'}` : ''}, and ${poor.length} bad ones`}
       >
         <path className="face-shape" d={outline} />
         {!wood && <path className="face-lines" d="M62 48h50M62 58h76M62 68h80M62 78h80M62 88h80M62 98h80" />}
