@@ -10,14 +10,15 @@ API bills — see [Why it is free](#why-it-is-free).
 
 | Piece | State |
 | --- | --- |
-| `packages/core` — schema, ingest, diagnosis, impact, practice | **Built and tested**, 106 tests passing |
-| `apps/app` — React PWA (browser, mobile, installable) | **Built and verified** in a headless browser |
+| `packages/core` — schema, ingest, diagnosis, impact, practice | **Built and tested**, 431 tests |
+| `apps/app` — React PWA (browser, mobile, installable) | **Built and live** at https://na-mythic.github.io/SwingLab/ (case-sensitive) |
 | `apps/desktop` — Tauri shell + folder watcher | **Scaffolded, not compiled** — needs platform webview dev packages |
 
-The app shows its version and build stamp in the header and footer (`v1.0.0 ·
-<commit> · built <date>`), injected at build time rather than typed in, and
-the service worker is keyed to that version so a deploy cannot leave you
-looking at a cached older build.
+The app shows its version, commit and build date in Settings, injected at build
+time rather than typed in, and the service worker is keyed to that version so a
+deploy cannot leave you looking at a cached older build.
+
+`HANDOFF.md` has the current state and what comes next.
 
 ## What it does
 
@@ -185,17 +186,20 @@ packages/core/src/
 ├── ingest/                One adapter per launch monitor + a registry
 ├── stats/                 Robust summaries, mishit detection, per-club profiles
 ├── benchmarks/            Tour reference tables and sane windows
-└── diagnose/              The rules, the drill library, and the orchestrator
+├── analysis/              Misses, shape, strike, progress between sessions
+├── diagnose/              The rules, causes and what each fault costs
+├── practice/              Drills, plans, targets and the ten-ball tests
+└── scoring/               Handicap estimate and grades
 
 apps/app/                  React PWA — drop a CSV, read the report
 apps/desktop/              Tauri shell — watches the TPS export folder
 fixtures/                  Sample TrackMan exports (imperial and metric)
+tools/check/               Simulated golfers and browser checks
 ```
 
 ## Version and updates
 
-The header chip shows the version; the footer shows `v<version> · <commit> ·
-built <date>`. Both are injected by Vite from `apps/app/package.json` at build
+Settings shows the version, commit and build date. They are injected by Vite from `apps/app/package.json` at build
 time rather than typed into the markup, so they cannot drift from the code.
 
 The service worker is registered with the version in its URL and keys its
@@ -234,7 +238,7 @@ it does not.
 
 ```bash
 pnpm install
-pnpm test          # 63 tests in packages/core
+pnpm test          # the engine and the app
 pnpm typecheck
 pnpm build         # core, then the web app
 pnpm dev           # web app at http://localhost:5173
