@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { handicapRangeText, type Achievement } from '@swinglab/core';
-import { capital, clubName } from '../golf.js';
+import { capital, clubName, headlineFor, sideways } from '../golf.js';
 import { sessionGroups, type Direction, type Movement } from '../data.js';
+import { coachText, gapSay, history, splitMiss, standing, tiring, tourLines } from '../coach.js';
 import { dayDate, num, plural, shortDate } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
 import { Verdict } from './bits.js';
 import { plottable, useWidth } from './Field.js';
 import { Scene, longest } from './Scene.js';
-import { LevelStrip, Medal, Ring } from './game-bits.js';
+import { Bar, LevelStrip, Medal, Ring } from './game-bits.js';
 
 const SAY: Record<Direction, string> = {
   better: 'You are getting better.', slipping: 'You have slipped a little.',
@@ -58,6 +59,9 @@ export function ProgressTab() {
           </section>
         </div>
 
+        <ToTour />
+        <CoachReport />
+
         <section className="section">
           <h2>Badges</h2>
           <div className="panel"><Wall /></div>
@@ -82,6 +86,84 @@ export function ProgressTab() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Every club against tour quality at this player's own speed. */
+function ToTour() {
+  const { bag } = useStore();
+  const rows = bag.clubs.flatMap((c) => {
+    const s = c.profile.shotCount >= 5 ? standing(tourLines(c.profile, bag.air)) : null;
+    return s && s.all >= 3 ? [{ club: c.club, s, bad: c.profile.mishitRate, n: c.shots.length }] : [];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <section className="section">
+      <h2>How close to tour</h2>
+      <p style={{ marginBottom: 10 }}>PGA Tour quality, set for the speed you swing each club now. This is your typical good strike. A club&rsquo;s rank says how often you repeat it.</p>
+      <ul className="rows panel report" style={{ paddingBlock: 6 }}>
+        {rows.map(({ club, s }) => (
+          <li key={club}>
+            <span className="quest-top"><span className="title">{capital(clubName(club))}</span><span className="pill">{s.there.length} of {s.all}</span></span>
+            <Bar value={s.there.length / s.all} />
+            <span className="sub">{s.worst ? gapSay(s.worst) : 'Everything is where it should be. More speed is all that is left.'}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What a coach would tell you after looking at all of it, and a copy to send to one. */
+function CoachReport() {
+  const { problems, bag, course, sessions, say } = useStore();
+  const tired = useMemo(() => tiring(sessions), [sessions]);
+  const split = useMemo(() => splitMiss(bag), [bag]);
+  const back = problems.filter((p) => p.of >= 2 && p.seen >= 2 && p.cost >= 0.3).slice(0, 2);
+  const text = () => coachText(problems, course, sessions);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text());
+      say({ text: 'Copied. Paste it to your coach.' });
+    } catch {
+      say({ text: 'This browser would not copy it.' });
+    }
+  };
+  return (
+    <section className="section">
+      <h2>What a coach would say</h2>
+      <div className="panel">
+        <ul className="report">
+          {back.map((p) => (
+            <li key={`${p.finding.id}${p.finding.club}`} style={{ paddingTop: 0 }}>
+              <span className="title">{headlineFor(p.finding, null).say}</span>
+              <span className="sub">{history(p)}</span>
+            </li>
+          ))}
+          {split && (
+            <li>
+              <span className="title">Your {clubName(split.short)} finishes {sideways(split.shortSide)} and your {clubName(split.long)} {sideways(split.longSide)}.</span>
+              <span className="sub">
+                {split.shortSide < 0
+                  ? 'Opposite misses mean the face is closing early on short clubs and late on long ones. Turn your chest through the ball and let the hands follow, instead of timing it with your hands.'
+                  : 'Opposite misses cannot be fixed with one aim. Set your aim club by club until they agree.'}
+              </span>
+            </li>
+          )}
+          {tired && (
+            <li>
+              <span className="title">Your bad strikes come late.</span>
+              <span className="sub">{Math.round(tired.early * 100)}% early on with a club, {Math.round(tired.late * 100)}% by the end. Take a break or change clubs sooner. Tired swings teach the wrong thing.</span>
+            </li>
+          )}
+          {back.length === 0 && !split && !tired && (
+            <li style={{ paddingTop: 0 }}><span className="sub">{sessions.length < 2 ? 'Add a second session and this will point out what keeps coming back.' : 'Nothing keeps coming back from session to session.'}</span></li>
+          )}
+        </ul>
+        <button type="button" className="button" style={{ width: '100%', marginTop: 8 }} onClick={() => void copy()}>Copy full report</button>
+        <p className="sub" style={{ marginTop: 8 }}>Every club, the tour numbers beside yours, and each session. Paste it to a coach or an AI chat. It has no name or location in it.</p>
+      </div>
+    </section>
   );
 }
 

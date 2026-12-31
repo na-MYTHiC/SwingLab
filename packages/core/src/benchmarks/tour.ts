@@ -21,9 +21,10 @@ import type { Club } from '../schema.js';
  * PROVENANCE. TrackMan's published PGA and LPGA Tour averages for the 2023
  * season, released in May 2024 and still the newest set when checked in
  * December 2026.
- * Ball speed is derived as club speed × smash factor rather than transcribed:
- * the two agree to within rounding everywhere, and deriving it keeps the table
- * internally consistent by construction rather than by luck.
+ * Ball speed is derived as club speed × smash factor rather than transcribed,
+ * so the two can never disagree. The LPGA smash column was once a little higher
+ * than the published ball speeds allow (1.38 for a 7-iron, against 106 mph of
+ * ball off 78 mph of club). It is now those ball speeds over club speeds.
  */
 
 export const TOUR_TABLE_REVISED_AT = '2024-05';
@@ -64,15 +65,15 @@ const PGA: Partial<Record<Club, TourRow>> = {
 const LPGA: Partial<Record<Club, TourRow>> = {
   Dr:   { clubSpeed: 96, attackAngle: 2.8,  smashFactor: 1.49, launchAngle: 12.6, spinRate: 2506, apexHeight: 78, landingAngle: 36, carry: 223 },
   '3w': { clubSpeed: 92, attackAngle: -0.8, smashFactor: 1.47, launchAngle: 11.6, spinRate: 2595, apexHeight: 75, landingAngle: 38, carry: 200 },
-  '5w': { clubSpeed: 90, attackAngle: -1.6, smashFactor: 1.46, launchAngle: 12.3, spinRate: 4320, apexHeight: 75, landingAngle: 43, carry: 189 },
+  '5w': { clubSpeed: 90, attackAngle: -1.6, smashFactor: 1.44, launchAngle: 12.3, spinRate: 4320, apexHeight: 75, landingAngle: 43, carry: 189 },
   '3h': { clubSpeed: 87, attackAngle: -1.9, smashFactor: 1.44, launchAngle: 13.9, spinRate: 4504, apexHeight: 75, landingAngle: 45, carry: 178 },
-  '4i': { clubSpeed: 82, attackAngle: -1.7, smashFactor: 1.43, launchAngle: 13.9, spinRate: 4608, apexHeight: 75, landingAngle: 43, carry: 175 },
-  '5i': { clubSpeed: 81, attackAngle: -2.0, smashFactor: 1.42, launchAngle: 14.6, spinRate: 4966, apexHeight: 75, landingAngle: 45, carry: 166 },
-  '6i': { clubSpeed: 80, attackAngle: -2.3, smashFactor: 1.41, launchAngle: 16.7, spinRate: 5904, apexHeight: 75, landingAngle: 46, carry: 155 },
-  '7i': { clubSpeed: 78, attackAngle: -2.5, smashFactor: 1.38, launchAngle: 18.5, spinRate: 6630, apexHeight: 78, landingAngle: 47, carry: 143 },
-  '8i': { clubSpeed: 76, attackAngle: -2.8, smashFactor: 1.36, launchAngle: 20.8, spinRate: 7413, apexHeight: 81, landingAngle: 47, carry: 133 },
-  '9i': { clubSpeed: 74, attackAngle: -3.2, smashFactor: 1.30, launchAngle: 23.5, spinRate: 7605, apexHeight: 81, landingAngle: 48, carry: 123 },
-  PW:   { clubSpeed: 72, attackAngle: -3.2, smashFactor: 1.25, launchAngle: 25.2, spinRate: 8465, apexHeight: 81, landingAngle: 48, carry: 111 },
+  '4i': { clubSpeed: 82, attackAngle: -1.7, smashFactor: 1.44, launchAngle: 13.9, spinRate: 4608, apexHeight: 75, landingAngle: 43, carry: 175 },
+  '5i': { clubSpeed: 81, attackAngle: -2.0, smashFactor: 1.41, launchAngle: 14.6, spinRate: 4966, apexHeight: 75, landingAngle: 45, carry: 166 },
+  '6i': { clubSpeed: 80, attackAngle: -2.3, smashFactor: 1.39, launchAngle: 16.7, spinRate: 5904, apexHeight: 75, landingAngle: 46, carry: 155 },
+  '7i': { clubSpeed: 78, attackAngle: -2.5, smashFactor: 1.36, launchAngle: 18.5, spinRate: 6630, apexHeight: 78, landingAngle: 47, carry: 143 },
+  '8i': { clubSpeed: 76, attackAngle: -2.8, smashFactor: 1.34, launchAngle: 20.8, spinRate: 7413, apexHeight: 81, landingAngle: 47, carry: 133 },
+  '9i': { clubSpeed: 74, attackAngle: -3.2, smashFactor: 1.28, launchAngle: 23.5, spinRate: 7605, apexHeight: 81, landingAngle: 48, carry: 123 },
+  PW:   { clubSpeed: 72, attackAngle: -3.2, smashFactor: 1.22, launchAngle: 25.2, spinRate: 8465, apexHeight: 81, landingAngle: 48, carry: 111 },
 };
 
 export type TourSet = 'pga' | 'lpga';

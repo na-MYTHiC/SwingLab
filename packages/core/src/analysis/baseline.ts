@@ -2,6 +2,7 @@ import type { Club, ShotSession } from '../schema.js';
 import { buildClubProfiles } from '../stats/dispersion.js';
 import { toReferenceFrame } from '../benchmarks/conditions.js';
 import { median } from '../stats/robust.js';
+import { markImplausible, markMishits, markUnusable } from '../stats/outliers.js';
 
 /**
  * The player, rather than the session.
@@ -85,9 +86,11 @@ export function buildBaseline(
     // eighty shots does not outvote four sessions with twenty.
     // Normalised, because a baseline spanning two venues is otherwise an
     // average of two different atmospheres rather than of one player.
-    for (const profile of buildClubProfiles(
-      toReferenceFrame(session.shots, session.conditions),
-    )) {
+    // Flagged here, on copies: stored shots carry no flags, and without them a
+    // top or a shank counted toward the player's normal speed and carry.
+    const shots = toReferenceFrame(session.shots, session.conditions).map((x) => ({ ...x, flags: [] }));
+    markImplausible(shots); markUnusable(shots); markMishits(shots);
+    for (const profile of buildClubProfiles(shots)) {
       if (profile.representativeCount < 4) continue;
       if (Number.isFinite(profile.clubSpeed.median)) {
         const list = speeds.get(profile.club) ?? [];

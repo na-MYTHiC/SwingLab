@@ -53,7 +53,7 @@ describe('smash targets', () => {
   it('stays between the two published tour smash figures at every speed', () => {
     // Smash is a ratio that plateaus. 60-70 mph used to extrapolate a 7-iron to 1.40
     // by extending the line past the tours; the published figures are 1.34 (PGA) and
-    // 1.38 (LPGA), so no speed should ask for more than the higher or less than the lower.
+    // 1.36 (LPGA), so no speed should ask for more than the higher or less than the lower.
     for (const club of ['7i', '8i', 'PW', '5i'] as const) {
       const published = [tourRow(club, 'pga')?.smashFactor, tourRow(club, 'lpga')?.smashFactor]
         .filter((v): v is number => v !== undefined);

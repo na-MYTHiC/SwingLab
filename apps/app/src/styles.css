@@ -218,6 +218,7 @@ details[open] > summary::after { transform: rotate(-135deg); margin-top: 6px; }
 .field svg { width: 100%; }
 .field .stripe { fill: var(--turf-a); }
 .field .yard { fill: var(--ink); opacity: .85; font: 600 16px var(--sign); }
+.field .zone { fill: var(--ink); fill-opacity: .07; stroke: var(--ink); stroke-opacity: .3; stroke-width: 1.5; }
 .field .target { stroke: var(--ink); opacity: .55; stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; }
 .field .outline { fill: var(--ink); fill-opacity: .09; stroke: var(--ink); stroke-width: 1.75; }
 .field .shot { fill: var(--flight); stroke: var(--turf-b); stroke-width: 1.5; }
@@ -237,6 +238,9 @@ details[open] > summary::after { transform: rotate(-135deg); margin-top: 6px; }
 .face-shape { fill: var(--panel-2); stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
 .face-lines { stroke: var(--muted); stroke-width: .9; opacity: .6; } .face-mid { stroke: var(--ink); stroke-width: 1.6; }
 .face .shot { fill: var(--accent); stroke: #1a0d04; stroke-width: 1; }
+.face .shot.poor { fill: var(--panel-2); stroke: var(--ink); stroke-width: 1.6; }
+.face-key { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 8px; } .face-key .poor { margin-left: 10px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); } .dot.poor { background: none; border: 2px solid var(--ink); }
 .face figcaption { display: flex; justify-content: space-between; width: min(100%, 400px); margin: 6px auto 0; color: var(--muted); font: 600 17px var(--sign); }
 
 /* ------------------------------------------------------------------ clubs */
@@ -255,6 +259,10 @@ th, td { padding: 11px 8px; text-align: right; border-top: 1px solid var(--line)
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
 th { color: var(--muted); font-weight: 400; font-size: 15px; border-top: 0; }
 tr[aria-selected='true'] td { font-weight: 600; color: var(--accent-ink); }
+
+.compare td, .compare th { padding-inline: 6px; } .compare .hit { font-weight: 700; } .compare .miss { font-weight: 700; color: var(--accent-ink); }
+.compare small { color: var(--muted); font-size: 15px; font-weight: 400; }
+.report > li { padding: 14px 0; display: grid; gap: 5px; } .report > li + li { border-top: 1px solid var(--line); }
 
 /* --------------------------------------------------------------- practice */
 .timeline > li { display: grid; grid-template-columns: 52px 1fr; gap: 12px; padding: 16px 0; }

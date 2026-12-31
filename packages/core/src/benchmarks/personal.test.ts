@@ -32,7 +32,7 @@ describe('targets interpolate between the two tours', () => {
   });
 
   it('does not assume smash falls with speed, because the tables say otherwise', () => {
-    // LPGA 7-iron smash is 1.38 against PGA's 1.34 — higher, not lower. A
+    // LPGA 7-iron smash is 1.36 against PGA's 1.34 — higher, not lower. A
     // scaling law would have got this backwards.
     expect(target('7i', 78, 'smashFactor')).toBeGreaterThan(target('7i', 92, 'smashFactor'));
   });
