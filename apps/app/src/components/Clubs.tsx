@@ -222,7 +222,7 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
             <h2>On the course</h2>
             <p style={{ marginTop: 8 }}>
               Aimed at the middle, {hold.now} of {hold.of} good strikes would {hold.tee ? 'find an ordinary fairway' : 'land on an ordinary green'}.
-              {hold.aimed > hold.now && Math.abs(hold.move) >= 3
+              {hold.aimed - hold.now >= Math.max(2, hold.of * 0.05) && Math.abs(hold.move) >= 3
                 ? ` Aim ${Math.abs(hold.move)} yards ${hold.move > 0 ? 'right' : 'left'} of it and the same swings give you ${hold.aimed}.` : ''}
             </p>
           </section>

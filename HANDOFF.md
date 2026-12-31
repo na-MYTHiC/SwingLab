@@ -1,9 +1,7 @@
 # Handoff
 
-Written 31 December 2026, at version 2.4.0, and checked against the code the
-same day. 2.4.0 is what's live. Since then only notes and checking tools have
-been added. Nothing is half done. Update or delete this file as the work moves
-on.
+Updated 31 December 2026, at version 2.5.0. Nothing is half done. Update or
+delete this file as the work moves on.
 
 The app: **https://na-mythic.github.io/SwingLab/** (the capitals matter; an
 all-lowercase address gives a 404).
@@ -39,11 +37,11 @@ cause of it. In their words where it helps:
 
 | Screen | What it does |
 |---|---|
-| Today | The problem costing the most, others to choose from, and one button to practice it |
+| Today | The problem costing the most over recent sessions, how often it has been there, others to choose from, and one button to practice it |
 | Plan and practice | A 60 or 120 minute plan, then a step-by-step runner with a timer, checks and a scored ten-ball test |
-| Clubs | Every club's pattern on one field, a draggable flag for "what do I hit here?", and a page per club |
+| Clubs | Every club's pattern on one field, a draggable flag for "what do I hit here?", bay or sea-level distances, and a page per club: against the PGA Tour, on a green or fairway, when it goes right, how it misses, session by session |
 | Sessions | Every import, what changed since last time, share as an image, delete with Undo |
-| Your game | Level, estimated handicap, club ranks, badges, quests, records |
+| Your game | How close each club is to tour quality, what keeps coming back, a full report to copy to a coach, level, estimated handicap, club ranks, badges, quests, records |
 | Settings | Theme, backup and restore, sample data, version |
 
 `apps/desktop`, a Tauri shell that would watch the TrackMan export folder, is
@@ -60,7 +58,10 @@ scaffolding. It has never been compiled.
 4. `practice/prescribe.ts` picks drills by cause: heel, toe, thin and fat
    strikes each get their own, and distance spread is treated as strike, speed
    or loft, whichever is driving it.
-5. The plan saves targets, and the next session is checked against them.
+5. `coach.ts` in the app prices each kind of problem across the last five
+   sessions with that club, newest counting most. One session alone made the
+   advice jump about: on the owner's five it led with face, strike, face, strike.
+6. The plan saves targets, and the next session is checked against them.
 
 ### Reasons worth keeping
 
@@ -74,12 +75,12 @@ scaffolding. It has never been compiled.
 
 ## What was checked, and what wasn't
 
-- 431 engine tests and 48 app tests pass.
-- 552 browser checks pass: every screen at four widths in light and dark, plus
-  accessibility, tap sizes, backup, offline and data saved by version 1.18.
-- 802 plans built for simulated golfers had no problems in them. Medians match
-  a separate calculation in Python exactly.
-- **Not tested on the owner's own sessions**, and **not on a real phone**.
+- Tour club speed, spin and carry match the published 2023 tables for every
+  club. LPGA smash had been a little high for irons and now matches the
+  published ball speeds. Attack, launch and height could not be checked: the
+  only source is a picture.
+- Run on five of the owner's own exports. None of it is in the repository.
+- **Not tested on a real phone.**
 - The live site can't be opened from the cloud session this was written in.
   Deploys were confirmed through GitHub's own records.
 
@@ -104,13 +105,11 @@ whether golf really works that way.
 
 ## What to do next
 
-Suggested order. Nothing here has been started or agreed with the owner.
+Suggested order.
 
 1. **What they report from their phone**, before anything else.
-2. **Their own sessions.** Ask for one or two real exports, compare the app's
-   numbers with what TrackMan shows, and ask whether the top problem rings
-   true. This is worth more than any simulation. Real files never go in the
-   repository, which is public.
+2. **Whether the lead problem rings true** now that it is judged over several
+   sessions.
 3. **The weak diagnoses above**, starting with uneven swing speed and the
    clean driver.
 4. **Did it work?** After a few real sessions, check that targets are reachable
@@ -126,6 +125,11 @@ ranks all lean on each other.
 
 ## Already considered
 
+- **Other apps** (FlushLab, Shot Pattern, TrackMan's own, Rapsodo, Arccos),
+  December 2026. Taken: tour numbers beside yours, the pattern over a green, an
+  aim that holds more of them, altitude distances, a report to hand to a coach.
+  Left out: satellite maps and anything needing a server, an account or typing
+  during a round.
 - **A TrackMan API**: only for commercial partners. See the README.
 - **A night-range look with blue and orange** shipped, and was replaced because
   the colors clashed.
@@ -138,7 +142,8 @@ ranks all lean on each other.
 - `apps/app/src/components/`: one file per screen. `Scene.tsx` is the flying
   shots, `Field.tsx` the club map.
 - `apps/app/src/golf.ts`: the wording people read. `game.ts`: levels and ranks.
-- `apps/app/src/data.ts`: joins the engine to the screens.
+- `apps/app/src/data.ts`: joins the engine to the screens. `coach.ts`: anything
+  that needs more than one session.
 - `packages/core/src/`: the engine. `diagnose/`, `practice/`, `benchmarks/`.
 - `tools/check/`: the checks above. Each file says how to run it.
 - `README.md`: export formats, why it's free, how updates reach the phone.

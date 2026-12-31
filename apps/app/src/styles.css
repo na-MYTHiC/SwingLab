@@ -260,7 +260,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 th { color: var(--muted); font-weight: 400; font-size: 15px; border-top: 0; }
 tr[aria-selected='true'] td { font-weight: 600; color: var(--accent-ink); }
 
-.compare td, .compare th { padding-inline: 6px; } .compare .hit { font-weight: 700; } .compare .miss { font-weight: 700; color: var(--accent-ink); }
+.compare td, .compare th { padding-inline: 5px; } .compare td:last-child, .compare th:last-child { padding-right: 0; } .compare th { white-space: normal; vertical-align: bottom; line-height: 1.2; } .compare td:first-child { white-space: normal; } .compare .hit { font-weight: 700; } .compare .miss { font-weight: 700; color: var(--accent-ink); }
 .compare small { color: var(--muted); font-size: 15px; font-weight: 400; }
 .report > li { padding: 14px 0; display: grid; gap: 5px; } .report > li + li { border-top: 1px solid var(--line); }
 

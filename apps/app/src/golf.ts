@@ -281,6 +281,7 @@ export function idealsFor(p: ClubProfile, conditions: Conditions): Ideal[] {
   const line = Math.max(4, Math.round(p.carry.median * 0.03));
   add({ key: 'offLine', label: 'Middle of your pattern', you: p.side.median, lo: -line, hi: line, unit: 'yds', dp: 0 });
   add({ key: 'impact', label: 'Strike, toe or heel', you: p.impactOffset.median, lo: -6, hi: 6, unit: 'mm', dp: 0, note: p.impactOffset.median > 6 ? 'Toward the toe.' : p.impactOffset.median < -6 ? 'Toward the heel.' : undefined });
+  add({ key: 'strikeSpread', label: 'Strike spread, give or take', you: p.impactOffset.mad, lo: 0, hi: 6, unit: 'mm', dp: 0, spread: true });
   if (p.mishitCount > 0 && p.shotCount >= 10) {
     add({ key: 'badStrikes', label: 'Bad strikes', you: p.mishitRate * 100, lo: 0, hi: 10, unit: '%', dp: 0, spread: true });
   }
@@ -290,7 +291,7 @@ export function idealsFor(p: ClubProfile, conditions: Conditions): Ideal[] {
 
 const GAUGE: [RegExp, string][] = [
   [/^aim-/, 'offLine'], [/^carry-/, 'carrySpread'], [/^high-mishit/, 'badStrikes'], [/^dispersion|^face-incons/, 'sideSpread'], [/^face-/, 'faceToPath'], [/^path-/, 'clubPath'],
-  [/^strike-(toe|heel)/, 'impact'], [/^low-smash|^below-tour|^strike-/, 'smashFactor'], [/aoa$/, 'attackAngle'],
+  [/^strike-(toe|heel)/, 'impact'], [/^strike-scattered/, 'strikeSpread'], [/^low-smash|^below-tour|^strike-/, 'smashFactor'], [/aoa$/, 'attackAngle'],
   [/^spin/, 'spinRate'], [/^launch|^dynamic/, 'launchAngle'],
 ];
 /** The one comparison that shows this problem best. */

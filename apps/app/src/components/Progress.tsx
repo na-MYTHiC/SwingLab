@@ -102,11 +102,11 @@ function ToTour() {
       <h2>How close to tour</h2>
       <p style={{ marginBottom: 10 }}>PGA Tour quality, set for the speed you swing each club now. This is your typical good strike. A club&rsquo;s rank says how often you repeat it.</p>
       <ul className="rows panel report" style={{ paddingBlock: 6 }}>
-        {rows.map(({ club, s }) => (
+        {rows.map(({ club, s, bad, n }) => (
           <li key={club}>
             <span className="quest-top"><span className="title">{capital(clubName(club))}</span><span className="pill">{s.there.length} of {s.all}</span></span>
             <Bar value={s.there.length / s.all} />
-            <span className="sub">{s.worst ? gapSay(s.worst) : 'Everything is where it should be. More speed is all that is left.'}</span>
+            <span className="sub">{s.worst ? gapSay(s.worst) : 'Struck well, everything is where it should be.'}{bad >= 0.15 ? ` But ${Math.round(bad * 100)}% are bad strikes.` : ''}{n < 15 ? ' Only a few shots so far.' : ''}</span>
           </li>
         ))}
       </ul>
