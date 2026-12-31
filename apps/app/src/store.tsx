@@ -16,6 +16,7 @@ import {
   type Career, type ClubRank, type Facts, type Log, type Quest,
 } from './game.js';
 import { VERSION } from './version.js';
+import { loadGear, saveGear, withGear, type Gear } from './gear.js';
 import { SAMPLE_SESSIONS, isSampleSession } from './sample.js';
 import {
   buildBag, lastTime, SEA_LEVEL, newestFirst, planFor, progress, read, sameShots,
@@ -44,6 +45,9 @@ interface Store {
   course: Bag;
   place: Place | null;
   setPlace: (p: Place) => void;
+  /** The player's own irons; null until they say. */
+  gear: Gear | null;
+  setGear: (g: Gear | null) => void;
   zone: ScoringZone;
   progress: Progress;
   last: ReturnType<typeof lastTime>;
@@ -94,6 +98,8 @@ export function useStore(): Store {
   return s;
 }
 
+const factsKey = (g: Gear | null) => (g ? `${VERSION} ${JSON.stringify(g.lofts)}` : VERSION);
+
 function savedFocus(): Record<string, string> {
   try { return JSON.parse(localStorage.getItem(FOCUS) ?? '{}') as Record<string, string>; } catch { return {}; }
 }
@@ -105,7 +111,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
-  const [facts, setFacts] = useState<Record<string, Facts>>(() => savedFacts(VERSION));
+  const [facts, setFacts] = useState<Record<string, Facts>>(() => savedFacts(factsKey(loadGear())));
+  const [gear, keepGear] = useState<Gear | null>(loadGear);
   const [logs, setLogs] = useState<Log[]>(loadLogs);
   const [chosen, setChosen] = useState(savedFocus);
   const [watching, setWatching] = useState(false);
@@ -119,7 +126,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const sessions = useMemo(() => stored.map((s) => s.session), [stored]);
+  const sessions = useMemo(() => stored.map((s) => withGear(s.session, gear)), [stored, gear]);
+  // Other lofts mean other targets, so what older sessions were worth is counted again.
+  const setGear = useCallback((g: Gear | null) => { saveGear(g); keepGear(g); setFacts(savedFacts(factsKey(g))); }, []);
 
   const readOf = useMemo(() => {
     const cache = new Map<string, Read>();
@@ -189,12 +198,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       setFacts((f) => {
         const next = { ...f, ...more };
-        saveFacts(VERSION, next);
+        saveFacts(factsKey(gear), next);
         return next;
       });
     }, 0);
     return () => window.clearTimeout(id);
-  }, [missing, readOf, sessions]);
+  }, [missing, readOf, sessions, gear]);
 
   const life = useMemo(
     () => career([...sessions].reverse().flatMap((s) => (facts[s.id] ? [facts[s.id]!] : [])), logs),
@@ -310,7 +319,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const exports_ = all.filter((f) => /\.(csv|tsv|txt)$/i.test(f.name));
     for (const file of json) {
       const result = restoreBackup(await file.text());
-      if (result.ok) { setStored(newestFirst(loadAll())); setToast({ text: result.message }); setError(null); }
+      if (result.ok) { setStored(newestFirst(loadAll())); setGear(loadGear()); setToast({ text: result.message }); setError(null); }
       else { setError(result.message); break; }
     }
     if (exports_.length > 0) {
@@ -318,7 +327,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } else if (!json[0]) {
       setError('No TrackMan exports there. They end in .csv.');
     }
-  }, [take]);
+  }, [take, setGear]);
 
   const loadSample = useCallback(() => take(SAMPLE_SESSIONS), [take]);
   const clearSample = useCallback(() => {
@@ -376,7 +385,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [take]);
 
   const value: Store = {
-    sessions, latest, readOf, bag, zone, progress: direction, last, options, problems: found, about, course, place, setPlace, focus, setFocus, plan, commit,
+    sessions, latest, readOf, bag, zone, progress: direction, last, options, problems: found, about, course, place, setPlace, gear, setGear, focus, setFocus, plan, commit,
     warnings, error, addFiles, loadSample, clearSample,
     clearError: () => setError(null),
     hasSample: stored.some((s) => isSampleSession(s.session.sourceRef)),

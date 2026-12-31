@@ -1,5 +1,5 @@
 import {
-  badStrikeKinds, buildOptimals, carryFactor, clubFamily, findingKey, tourRow,
+  badStrikeKinds, buildOptimals, carryFactor, clubFamily, findingKey, flightFor, tourRow,
   type BadStrike, type Club, type ClubProfile, type Conditions, type Finding, type Shot, type ShotSession,
 } from '@swinglab/core';
 import { causes, flagged, strikeFirst, type Bag, type Read } from './data.js';
@@ -168,7 +168,67 @@ export function tourLines(p: ClubProfile, air: Conditions): TourLine[] {
       off: w ? Math.max(0, w.min - you, you - top) / (w.max - w.min || 1) : 0,
     });
   }
+  const flight = flightFor(p.club, p.clubSpeed.median, p.loft);
+  if (flight) {
+    const k = carryFactor(air); const tee = p.club === 'Dr';
+    const add = (key: 'apexHeight' | 'landingAngle', label: string, unit: string, yours: number, tour: number | undefined, slack: number) => {
+      const you = p[key].median;
+      if (!Number.isFinite(you) || p[key].n < 5) return;
+      // Too high is only a fault off the tee; an approach cannot land too softly.
+      const top = tee ? yours + slack : Infinity;
+      out.push({
+        key, label, unit, dp: 0, you, yours, pga: tour ?? null, there: you >= yours - slack && you <= top,
+        off: Math.max(0, yours - slack - you, you - top) / (2 * slack),
+      });
+    };
+    add('apexHeight', 'Height', 'ft', flight.apexHeight * k, pga ? pga.apexHeight * k : undefined, flight.apexHeight * k * 0.15);
+    add('landingAngle', 'Landing', '°', flight.landingAngle, pga?.landingAngle, 6);
+  }
   return out;
+}
+
+/** Steep enough to stop: TrackMan recommends more than this for every approach. */
+export const STOPS = 45;
+/** Whether approach shots come down steeply enough to stay on the green they land on. */
+export function landing(p: ClubProfile): string {
+  const a = p.landingAngle;
+  if (p.club === 'Dr' || a.n < 5 || !Number.isFinite(a.median)) return '';
+  const deg = Math.round(a.median);
+  if (deg < STOPS && deg >= STOPS - 2) return `It comes down at ${deg}°, close to the ${STOPS}° TrackMan recommends for stopping on a green.`;
+  return deg >= STOPS
+    ? `It comes down at ${deg}°, steep enough to stop on a green.`
+    : `It comes down at ${deg}°. TrackMan recommends ${STOPS}° or more for stopping on a green, so land this one short and let it run.`;
+}
+
+/* ------------------------------------------------- what an off-center hit costs */
+
+export interface StrikeCost { middle: number; toe: { n: number; lost: number } | null; heel: { n: number; lost: number } | null }
+/**
+ * Yards this player loses toward the toe and the heel, on strikes that were
+ * otherwise good. Carry is taken at one club speed, or a harder swing would hide it.
+ */
+export function strikeCost(shots: Shot[]): StrikeCost | null {
+  const good = shots.filter((s) => isGood(s) && s.impactOffset !== null && s.carry !== null && s.targetDistance === null && (s.clubSpeed ?? 0) > 0);
+  const speed = mid(good.map((s) => s.clubSpeed!));
+  const at = (list: Shot[]) => list.map((s) => (s.carry! / s.clubSpeed!) * speed);
+  const middle = at(good.filter((s) => Math.abs(s.impactOffset!) <= CENTRED));
+  if (middle.length < 6) return null;
+  const side = (list: Shot[]) => {
+    const v = at(list);
+    if (v.length < 6) return null;
+    const lost = mid(middle) - mid(v);
+    const noise = 1.25 * Math.hypot(spreadOf(v) / Math.sqrt(v.length), spreadOf(middle) / Math.sqrt(middle.length));
+    return lost >= 2 && lost >= 1.64 * noise ? { n: v.length, lost } : null;
+  };
+  const toe = side(good.filter((s) => s.impactOffset! > CENTRED));
+  const heel = side(good.filter((s) => s.impactOffset! < -CENTRED));
+  return toe || heel ? { middle: middle.length, toe, heel } : null;
+}
+/** What the same misses cost a robot or a room full of testers. Empty where nobody has published it. */
+export function strikeTests(club: Club): string {
+  if (club === 'Dr') return 'In MyGolfSpy’s test of 5,700 drives, heel strikes lost 18 yards and toe strikes 5.';
+  return clubFamily(club) === 'iron'
+    ? 'GOLF’s robot, swinging a 6-iron at 85 mph, lost 7 yards half an inch toward the toe and 3 toward the heel.' : '';
 }
 
 /** Ball speed is club speed times smash, so counting it as well would count strike twice. */
@@ -315,6 +375,7 @@ export function coachText(list: Problem[], bag: Bag, sessions: ShotSession[]): s
     if (c.shots.length < 5) continue;
     const p = c.profile;
     out.push(`${capital(clubName(c.club)).toUpperCase()} (${plural(c.shots.length, 'shot')})`);
+    if (p.loft) out.push(`- Loft: ${p.loft}°`);
     for (const l of tourLines(p, bag.air)) {
       out.push(`- ${l.label}: ${show(l, l.you)}${l.yours === null ? '' : `, tour quality at my speed ${show(l, l.yours)}`}${l.pga === null ? '' : `, PGA ${show(l, l.pga)}`}`);
     }

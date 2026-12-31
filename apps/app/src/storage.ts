@@ -1,3 +1,4 @@
+import { loadGear, readGear, saveGear, type Gear } from './gear.js';
 import type { ShotSession } from '@swinglab/core';
 
 /**
@@ -170,6 +171,8 @@ export interface Backup {
   exportedAt: string;
   sessions: unknown[];
   targets: unknown;
+  /** Added in 2.6; older backups have none. */
+  gear?: Gear | null;
 }
 
 export function buildBackup(): Backup {
@@ -186,6 +189,7 @@ export function buildBackup(): Backup {
       }
     })(),
     targets: readTargets(),
+    gear: loadGear(),
   };
 }
 
@@ -254,6 +258,8 @@ export function restoreBackup(text: string): RestoreResult {
         JSON.stringify({ ...(parsed.targets as TargetStore), ...store }),
       );
     }
+    const gear = readGear(parsed.gear);
+    if (gear && !loadGear()) saveGear(gear);
   } catch {
     // The sessions are in; only the old plans' pass marks did not fit.
   }

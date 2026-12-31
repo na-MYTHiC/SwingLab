@@ -1,5 +1,5 @@
 import { clubFamily, isOffTheDeck } from '../clubs.js';
-import { SMASH_CEILING } from '../benchmarks/tour.js';
+import { smashCeiling } from '../benchmarks/loft.js';
 import { confidenceFor, round, type Finding, type Rule, confidenceForSpread } from './types.js';
 
 /**
@@ -16,7 +16,7 @@ export const smashRule: Rule = {
   minShots: 5,
   run({ profile }): Finding[] {
     const s = profile.smashFactor;
-    const ceiling = SMASH_CEILING[profile.club];
+    const ceiling = smashCeiling(profile.club, profile.loft);
     if (s.n < 5 || !Number.isFinite(s.median) || ceiling === undefined) return [];
 
     const shortfall = ceiling - s.median;

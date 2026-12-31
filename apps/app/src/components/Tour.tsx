@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { DRIVER_GROUPS, tourBallSpeed, tourRow, type ClubProfile } from '@swinglab/core';
 import { gapSay, standing, type TourLine } from '../coach.js';
 
 const show = (l: TourLine, v: number | null) => (v === null ? '–'
@@ -37,4 +39,36 @@ export function tourSay(lines: TourLine[]): string {
   const speed = gap >= 2 ? ` The PGA average swings it ${Math.round(gap)} mph faster.`
     : gap <= -2 ? ` You swing it ${Math.round(-gap)} mph faster than the PGA average.` : s.speed?.pga ? ' You swing it about as fast as the PGA average.' : '';
   return `${good}${s.worst ? ` Furthest off: ${gapSay(s.worst)}` : ''}${speed}`.trim();
+}
+
+/** Your driver among TrackMan's averages by handicap, fastest ball first. */
+export function DriverTable({ profile: p }: { profile: ClubProfile }) {
+  const [who, setWho] = useState<'men' | 'women'>('men');
+  const tour = tourRow('Dr', who === 'men' ? 'pga' : 'lpga')!;
+  const rows = [
+    { ...tour, who: who === 'men' ? 'PGA Tour' : 'LPGA Tour', ballSpeed: Math.round(tourBallSpeed(tour)), you: false },
+    ...DRIVER_GROUPS[who].map((g) => ({ ...g, you: false })),
+    { who: 'You', clubSpeed: p.clubSpeed.median, ballSpeed: p.ballSpeed.median, launchAngle: p.launchAngle.median, spinRate: p.spinRate.median, you: true },
+  ].sort((a, b) => b.ballSpeed - a.ballSpeed || Number(b.you) - Number(a.you));
+  const n = (v: number, dp = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }) : '–');
+  return (
+    <>
+      <div className="seg" role="group" aria-label="Averages for" style={{ marginBottom: 10 }}>
+        <button type="button" aria-pressed={who === 'men'} onClick={() => setWho('men')}>Men</button>
+        <button type="button" aria-pressed={who === 'women'} onClick={() => setWho('women')}>Women</button>
+      </div>
+      <div className="panel">
+        <table className="compare">
+          <thead><tr><th><span className="sr-only">Golfer</span></th><th>Club mph</th><th>Ball mph</th><th>Launch</th><th>Spin</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.who} className={r.you ? 'me' : undefined}>
+                <td>{r.who}</td><td>{n(r.clubSpeed)}</td><td>{n(r.ballSpeed)}</td><td>{n(r.launchAngle, 1)}</td><td>{n(r.spinRate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }

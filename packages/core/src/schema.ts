@@ -75,6 +75,11 @@ export interface Shot {
   club: Club;
   /** Verbatim club label from the export, before normalisation. */
   rawClub: string;
+  /**
+   * Loft of this player's own club, degrees. No export has it: whoever knows the
+   * player's set adds it. Without it an iron is taken to have a tour set's loft.
+   */
+  loft?: Maybe<number>;
 
   // --- Club delivery ---------------------------------------------------
   clubSpeed: Maybe<number>;

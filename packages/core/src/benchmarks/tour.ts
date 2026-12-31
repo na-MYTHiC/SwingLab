@@ -21,6 +21,7 @@ import type { Club } from '../schema.js';
  * PROVENANCE. TrackMan's published PGA and LPGA Tour averages for the 2023
  * season, released in May 2024 and still the newest set when checked in
  * December 2026.
+ * Every column was checked then against a second printing of the same tables.
  * Ball speed is derived as club speed × smash factor rather than transcribed,
  * so the two can never disagree. The LPGA smash column was once a little higher
  * than the published ball speeds allow (1.38 for a 7-iron, against 106 mph of
@@ -118,9 +119,8 @@ export function speedAdjusted(
   playerClubSpeed: number,
   playerSmash: number,
   playerCarry: number,
-  set: TourSet = 'pga',
+  row: TourRow | null = tourRow(club),
 ): SpeedAdjusted | null {
-  const row = tourRow(club, set);
   if (!row || !Number.isFinite(playerClubSpeed) || playerClubSpeed <= 0) return null;
 
   const expectedBallSpeed = playerClubSpeed * row.smashFactor;

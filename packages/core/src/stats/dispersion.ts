@@ -12,6 +12,8 @@ import { representative, usable } from './outliers.js';
  */
 export interface ClubProfile {
   club: Club;
+  /** The player's own loft for it, when they have said. */
+  loft?: number | null;
   /** Shots after implausible rows are dropped, mishits included. */
   shotCount: number;
   /** Shots the medians below are computed from. */
@@ -207,6 +209,7 @@ export function buildClubProfile(club: Club, shots: Shot[]): ClubProfile {
 
   return {
     club,
+    loft: shots[0]?.loft ?? null,
     shotCount: all.length,
     representativeCount: rep.length,
     mishitCount: mishits,

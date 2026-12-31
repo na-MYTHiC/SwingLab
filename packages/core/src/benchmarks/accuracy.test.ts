@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { personalOptimals } from './personal.js';
+import { smashCeiling, tourRowAt } from './loft.js';
 import { tourRow } from './tour.js';
 
 /**
@@ -13,11 +14,11 @@ describe('driver windows', () => {
   it('reads launch and spin off the optimiser for this speed and attack angle', () => {
     const at = (speed: number, attack: number, metric: string) =>
       personalOptimals('Dr', speed, 'pga', attack)!.windows.find((w) => w.metric === metric)!.target;
-    // Published rows.
-    expect(at(90, 0, 'spinRate')).toBe(3090);
-    expect(at(90, 5, 'launchAngle')).toBeCloseTo(16.4);
-    // Between them, and past them against figures published separately.
-    expect(at(120, 5, 'launchAngle')).toBeCloseTo(12.6, 1);
+    // The one point TrackMan prints from today's optimiser: 94 mph and level.
+    expect(Math.abs(at(94, 0, 'spinRate') - 2772)).toBeLessThan(25);
+    expect(at(94, 0, 'launchAngle')).toBeCloseTo(13.6, 1);
+    // The LPGA average, which was not used to set it.
+    expect(Math.abs(at(96, 2.8, 'spinRate') - 2506)).toBeLessThan(60);
     expect(Math.abs(at(120, 5, 'carry') - 310)).toBeLessThan(4);
     expect(Math.abs(at(115, -0.9, 'carry') - 282)).toBeLessThan(5);
     expect(Math.abs(at(96, 2.8, 'carry') - 223)).toBeLessThan(8);
@@ -83,5 +84,34 @@ describe('extreme speeds', () => {
       const w = window('PW', speed, 'carry');
       expect(Number.isFinite(w.target) && w.target > 0, `${speed} mph`).toBe(true);
     }
+  });
+});
+
+describe('irons judged by loft', () => {
+  const seven = (loft?: number) => tourRowAt('7i', 'pga', loft)!;
+  it('leaves a tour loft, a wood and a slip of the finger alone', () => {
+    expect(seven()).toEqual(tourRow('7i', 'pga'));
+    expect(seven(34)).toEqual(tourRow('7i', 'pga'));
+    expect(seven(3)).toEqual(tourRow('7i', 'pga'));
+    expect(tourRowAt('5w', 'pga', 18)).toEqual(tourRow('5w', 'pga'));
+  });
+  it('gives a 7-iron with a 6-iron loft the 6-iron flight at the 7-iron speed', () => {
+    const six = tourRow('6i', 'pga')!;
+    expect(seven(30)).toMatchObject({ clubSpeed: 92, attackAngle: -3.9, smashFactor: six.smashFactor, launchAngle: six.launchAngle });
+    expect(seven(30).carry).toBeLessThan(six.carry);
+    expect(seven(30).carry).toBeGreaterThan(176);
+  });
+  it('agrees with a robot on what 2.5 degrees does', () => {
+    // Golf Digest 2026: 722 rpm and 3.2 mph between players and players distance irons.
+    const [weak, strong] = [seven(33), seven(30.5)];
+    expect(weak.spinRate - strong.spinRate).toBeGreaterThan(450);
+    expect(weak.spinRate - strong.spinRate).toBeLessThan(800);
+    expect((strong.smashFactor - weak.smashFactor) * 82).toBeGreaterThan(1.8);
+    expect((strong.smashFactor - weak.smashFactor) * 82).toBeLessThan(3.6);
+  });
+  it('moves the ceiling and the targets with it', () => {
+    expect(smashCeiling('7i', 32)!).toBeGreaterThan(smashCeiling('7i')!);
+    const spin = (loft?: number) => personalOptimals('7i', 88, 'pga', undefined, loft)!.windows.find((w) => w.metric === 'spinRate')!.target;
+    expect(spin(30)).toBeLessThan(spin() - 500);
   });
 });
