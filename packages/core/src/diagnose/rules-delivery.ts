@@ -1,4 +1,5 @@
 import { widthPctForHandicap } from '../benchmarks/skill.js';
+import { tourRowAt } from '../benchmarks/loft.js';
 import { speedAdjusted } from '../benchmarks/tour.js';
 import { downgrade, spinIsModelled, confidenceForSpread } from './types.js';
 import { confidenceFor, round, type Finding, type Rule } from './types.js';
@@ -252,7 +253,7 @@ export const speedAdjustedEfficiencyRule: Rule = {
     if (!Number.isFinite(carry.median)) return [];
 
     const adj = speedAdjusted(
-      profile.club, speed.median, smash.median, carry.median,
+      profile.club, speed.median, smash.median, carry.median, tourRowAt(profile.club, 'pga', profile.loft),
     );
     if (!adj || !Number.isFinite(adj.efficiency)) return [];
 

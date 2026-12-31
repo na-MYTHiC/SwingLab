@@ -42,7 +42,7 @@ function build(finding: Finding, profile: ClubProfile | undefined): Test | null 
     return name('Middle ten', 'Impact Offset between 8 toe and 8 heel, in millimeters', (s) => within(s.impactOffset, -8, 8));
   }
   if (id === 'low-smash-factor' || id === 'below-tour-efficiency') {
-    const best = personalOptimals(club!, profile?.clubSpeed.median ?? NaN)?.windows.find((w) => w.metric === 'smashFactor');
+    const best = personalOptimals(club!, profile?.clubSpeed.median ?? NaN, 'pga', undefined, profile?.loft)?.windows.find((w) => w.metric === 'smashFactor');
     if (!best) return null;
     const floor = Math.round((best.target - 0.05) * 100) / 100;
     return name('Pure ten', `Smash Factor of ${floor.toFixed(2)} or better`, (s) => (s.smashFactor === null ? null : s.smashFactor >= floor));
@@ -87,7 +87,7 @@ function build(finding: Finding, profile: ClubProfile | undefined): Test | null 
   }
   if (/^spin-too/.test(id)) {
     const speed = profile?.clubSpeed.median ?? NaN;
-    const w = personalOptimals(club!, speed, 'pga', profile?.attackAngle.median)?.windows.find((x) => x.metric === 'spinRate');
+    const w = personalOptimals(club!, speed, 'pga', profile?.attackAngle.median, profile?.loft)?.windows.find((x) => x.metric === 'spinRate');
     if (!w) return null;
     const [lo, hi] = [Math.round(w.min / 100) * 100, Math.round(w.max / 100) * 100];
     return name('Spin window ten', `Spin Rate between ${lo.toLocaleString('en-US')} and ${hi.toLocaleString('en-US')}`, (s) => within(s.spinRate, lo, hi));

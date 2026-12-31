@@ -171,7 +171,7 @@ export function buildOptimals(
    */
   const base = baselineFor(baseline, profile.club);
   const speed = base && base.sessions >= 2 ? base.clubSpeed : profile.clubSpeed.median;
-  const optimals = personalOptimals(profile.club, speed, 'pga', profile.attackAngle.median);
+  const optimals = personalOptimals(profile.club, speed, 'pga', profile.attackAngle.median, profile.loft);
   if (!optimals) return null;
 
   /*

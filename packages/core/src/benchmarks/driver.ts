@@ -4,17 +4,24 @@
  * Launch and spin have no single ideal. They depend on how fast the club is
  * moving AND on whether it is rising or falling when it meets the ball: hitting
  * down puts more spin on however good the strike is. A 90 mph swing that is
- * level at impact is at its best near 13.4 degrees and 3,090 rpm; the same swing
- * hitting up five degrees wants 16.4 and 2,630. Judging both against one number,
+ * level at impact is at its best near 14.2 degrees and 2,780 rpm; the same swing
+ * hitting up five degrees wants 17.2 and 2,370. Judging both against one number,
  * as this app did, tells most amateurs their good drives spin too much.
  *
  * PROVENANCE. TrackMan driver optimiser output (carry-optimised) as tabulated by
  * D'Lance Golf and True Fit Clubs, "Four Keys for Optimizing Driver Distance".
- * TrackMan's own page could not be opened to compare. Two checks against figures
- * published separately: extended to 120 mph and +5 degrees the table gives 12.6
- * degrees and 312 yards where 12.6 and 310 are quoted, and at the PGA Tour's 115
- * mph and -0.9 degrees it gives 280 yards against their measured 282.
+ * That table is years old. TrackMan's current pages (launch angle and spin rate,
+ * September 2024) print one point from today's optimiser: 94 mph and level wants
+ * 13.6 degrees and 2,772 rpm, where the old table says 12.8 and 3,077. Only that
+ * one point is public, so the table keeps its shape and is moved to pass through
+ * it. The tours agree with the move: the LPGA average, 96 mph and 2.8 up, spins
+ * 2,506, where the old table wanted about 2,790 and this one wants about 2,510.
+ *
+ * Carry is left as it was. At the PGA Tour's 115 mph and -0.9 degrees it gives 280
+ * yards against their measured 282.
  */
+const LAUNCH_SINCE = 0.8;
+const SPIN_SINCE = 0.9;
 interface Cell { launch: number; spin: number; carry: number }
 
 const SPEEDS = [75, 90, 105] as const;
@@ -40,7 +47,8 @@ export function driverOptimal(clubSpeed: number, attackAngle: number): Cell {
   const at = (s: number) => mix(GRID[s]![j]!, GRID[s]![j + 1]!, u);
   const i = speed < 90 ? 0 : 1;
   const [lo, hi] = [SPEEDS[i]!, SPEEDS[i + 1]!];
-  return mix(at(lo), at(hi), (speed - lo) / (hi - lo));
+  const old = mix(at(lo), at(hi), (speed - lo) / (hi - lo));
+  return { launch: old.launch + LAUNCH_SINCE, spin: old.spin * SPIN_SINCE, carry: old.carry };
 }
 
 /** Where hitting up stops being free: enough to gain the carry, short of a lunge. */

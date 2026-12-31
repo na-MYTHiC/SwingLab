@@ -25,6 +25,8 @@ export * from './stats/trends.js';
 export * from './benchmarks/conditions.js';
 export * from './benchmarks/tour.js';
 export * from './benchmarks/personal.js';
+export * from './benchmarks/amateur.js';
+export * from './benchmarks/loft.js';
 export { driverOptimal, DRIVER_ATTACK_TARGET } from './benchmarks/driver.js';
 export { handicapFromPattern, greenHoldRate, GREEN_RADIUS_YDS } from './benchmarks/skill.js';
 export * from './analysis/index.js';

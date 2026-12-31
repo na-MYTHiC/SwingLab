@@ -1,5 +1,6 @@
 import type { Club } from '../schema.js';
-import { tourBallSpeed, tourRow, type TourRow, type TourSet } from './tour.js';
+import { tourRowAt } from './loft.js';
+import { tourBallSpeed, type TourRow, type TourSet } from './tour.js';
 import { DRIVER_ATTACK_TARGET, driverOptimal } from './driver.js';
 
 /**
@@ -83,9 +84,9 @@ interface Anchor { speed: number; row: TourRow }
  * case there is one anchor and the older scaling behaviour is the only option
  * available. That is stated rather than hidden.
  */
-function anchorsFor(club: Club): { slow: Anchor | null; fast: Anchor | null } {
-  const pga = tourRow(club, 'pga');
-  const lpga = tourRow(club, 'lpga');
+function anchorsFor(club: Club, loft?: number | null): { slow: Anchor | null; fast: Anchor | null } {
+  const pga = tourRowAt(club, 'pga', loft);
+  const lpga = tourRowAt(club, 'lpga', loft);
   return {
     slow: lpga ? { speed: lpga.clubSpeed, row: lpga } : null,
     fast: pga ? { speed: pga.clubSpeed, row: pga } : null,
@@ -103,9 +104,11 @@ export function personalOptimals(
   _set: TourSet = 'pga',
   /** The player's own attack angle; a driver's ideal launch and spin hang on it. */
   attackAngle?: number,
+  /** Loft of the player's own club, when known. */
+  loft?: number | null,
 ): PersonalOptimals | null {
   if (!Number.isFinite(clubSpeed) || clubSpeed <= 0) return null;
-  const { slow, fast } = anchorsFor(club);
+  const { slow, fast } = anchorsFor(club, loft);
   if (!slow && !fast) return null;
 
   // With only one anchor there is nothing to interpolate along, so fall back
@@ -178,6 +181,21 @@ export function personalOptimals(
     inside ? 'between-tours' : 'extrapolated',
     slow.speed, fast.speed, attackAngle,
   );
+}
+
+/**
+ * How high the ball should climb and how steeply it should come down at this
+ * speed. Both follow from launch, spin and ball speed, so they are shown beside
+ * the targets and never counted as faults of their own.
+ */
+export function flightFor(club: Club, clubSpeed: number, loft?: number | null): { apexHeight: number; landingAngle: number } | null {
+  if (!Number.isFinite(clubSpeed) || clubSpeed <= 0) return null;
+  const { slow, fast } = anchorsFor(club, loft);
+  const only = slow ?? fast;
+  if (!only) return null;
+  if (!slow || !fast) return { apexHeight: only.row.apexHeight * (clubSpeed / only.speed), landingAngle: only.row.landingAngle };
+  const t = Math.max(-0.6, Math.min(1.6, (clubSpeed - slow.speed) / (fast.speed - slow.speed)));
+  return { apexHeight: blend(slow.row, fast.row, 'apexHeight', t), landingAngle: blend(slow.row, fast.row, 'landingAngle', t) };
 }
 
 function build(

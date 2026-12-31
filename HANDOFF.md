@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 31 December 2026, at version 2.5.0. Nothing is half done. Update or
+Updated 31 December 2026, at version 2.6.0. Nothing is half done. Update or
 delete this file as the work moves on.
 
 The app: **https://na-mythic.github.io/SwingLab/** (the capitals matter; an
@@ -122,6 +122,15 @@ monitors, and simulator rounds.
 
 Only one thread at a time should change `packages/core`: ranking, plans and
 ranks all lean on each other.
+
+## Which numbers, and how fresh
+
+Checked 31 December 2026. TrackMan's newest tour averages are the 2023 season,
+published May 2024, and `tour.ts` matches them in every column. The driver
+targets pass through the one point TrackMan prints from its current optimizer.
+Irons are judged by loft once the player picks a set under Clubs (`gear.ts`,
+`benchmarks/loft.ts`). Foresight publishes no tour averages; tests done on its
+monitors were used to check the loft method.
 
 ## Already considered
 

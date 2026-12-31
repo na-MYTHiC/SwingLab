@@ -30,7 +30,7 @@ export const spinWindowRule: Rule = {
      * asking: is your spin what *your* swing should produce?
      */
     const optimal = personalOptimals(
-      profile.club, profile.clubSpeed.median, 'pga', profile.attackAngle.median,
+      profile.club, profile.clubSpeed.median, 'pga', profile.attackAngle.median, profile.loft,
     )
       ?.windows.find((w) => w.metric === 'spinRate');
     const fallback = SPIN_WINDOW[profile.club];

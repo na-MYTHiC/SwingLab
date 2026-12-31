@@ -4,7 +4,7 @@ import type { Finding } from './types.js';
 import { clubFamily } from '../clubs.js';
 import { driverOptimal, DRIVER_ATTACK_TARGET } from '../benchmarks/driver.js';
 import { TOUR_AXIS_PCT, widthPctForHandicap } from '../benchmarks/skill.js';
-import { tourRow } from '../benchmarks/tour.js';
+import { tourRowAt } from '../benchmarks/loft.js';
 
 /**
  * What a fault costs this player, in strokes a round.
@@ -163,7 +163,7 @@ function mishitCost(p: ClubProfile): number {
 
 /** Yards a clean strike would add at the speed the player already has. */
 function smashYards(p: ClubProfile): number {
-  const best = tourRow(p.club, 'pga')?.smashFactor;
+  const best = tourRowAt(p.club, 'pga', p.loft)?.smashFactor;
   if (!best || !Number.isFinite(p.smashFactor.median) || !Number.isFinite(p.clubSpeed.median)) return 0;
   return Math.max(0, (best - 0.02 - p.smashFactor.median) * p.clubSpeed.median * 2);
 }

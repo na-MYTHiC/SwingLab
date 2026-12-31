@@ -5,6 +5,8 @@ import { buildBag, causes, flagged, read, SEA_LEVEL } from './data.js';
 import {
   badList, clubLog, coachText, family, goodSwing, history, holds, problems, splitMiss, standing, tiring, tourLines,
 } from './coach.js';
+import { landing, strikeCost } from './coach.js';
+import { gearFor, lieFit, readGear, SETS, withGear } from './gear.js';
 import { badStrikeKinds } from '@swinglab/core';
 
 let seed = 5;
@@ -118,5 +120,46 @@ describe('patterns a coach would point out', () => {
     const text = coachText(look(all), buildBag(all), all);
     expect(text).toMatch(/7-IRON/);
     expect(text).not.toMatch(/NaN|undefined|null|Infinity|—/);
+  });
+});
+
+describe('the player\u2019s own irons', () => {
+  const gear = gearFor('Takomo 101T', 4)!;
+  it('move the targets without touching the saved session', () => {
+    const s = day(0, {}); const own = withGear(s, gear);
+    expect(s.shots[0]!.loft).toBeUndefined();
+    const spin = (x: ShotSession) => tourLines(buildBag([x]).clubs[0]!.profile, NO_CONDITIONS).find((l) => l.key === 'spinRate')!;
+    expect(spin(own).yours!).toBeLessThan(spin(s).yours! - 200);
+    expect(spin(own).pga).toBe(spin(s).pga);
+  });
+  it('have seven falling lofts in every set', () => {
+    for (const { sets } of SETS) for (const [name, l] of Object.entries(sets)) {
+      expect(l.length, name).toBe(7);
+      for (let i = 1; i < 7; i++) expect(l[i]!, name).toBeGreaterThan(l[i - 1]!);
+    }
+  });
+  it('say when the lie fits and which way it turns the face when it does not', () => {
+    const at = (v: number) => lieFit('7i', Array(9).fill(v), 175, gear);
+    expect(at(66)).toMatch(/That fits/);
+    expect(at(62)).toMatch(/left/);
+    expect(at(71)).toMatch(/right/);
+  });
+  it('survive a damaged save', () => {
+    expect(readGear('x')).toBeNull();
+    expect(readGear({ set: 'a', lofts: { '7i': 'no', PW: 44 } })).toEqual({ set: 'a', lofts: { PW: 44 }, upright: 0 });
+  });
+});
+
+describe('landing and strike', () => {
+  it('says whether it stops on a green', () => {
+    const at = (landingAngle: number) => landing(buildBag([{ ...day(0, {}), shots: balls({}).map((s) => ({ ...s, landingAngle })) }]).clubs[0]!.profile);
+    expect(at(48)).toMatch(/steep enough/);
+    expect(at(39)).toMatch(/45° or more/);
+  });
+  it('prices the toe at one club speed, and only when it is clear', () => {
+    const list = Array.from({ length: 24 }, (_, i): Shot => ({ ...balls({ n: 1 })[0]!, id: `s${i}`, flags: [], impactOffset: i % 2 ? 14 : 0, clubSpeed: i % 2 ? 90 : 85, carry: i % 2 ? 164 : 165 }));
+    expect(strikeCost(list)!.toe!.lost).toBeGreaterThan(8);
+    expect(strikeCost(list)!.heel).toBeNull();
+    expect(strikeCost(balls({ strike: 3 }))).toBeNull();
   });
 });

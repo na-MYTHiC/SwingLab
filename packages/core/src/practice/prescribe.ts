@@ -6,7 +6,7 @@ import { DRILLS, fitDrillList, type Drill } from '../diagnose/drills.js';
 import { PRACTICE_MODES, type PracticeMode, type PracticeModeId } from './modes.js';
 import { readMetric, targetFrom, type PracticeTarget, type TargetMetric } from './targets.js';
 import { TOUR_AXIS_PCT } from '../benchmarks/skill.js';
-import { SMASH_CEILING } from '../benchmarks/tour.js';
+import { smashCeiling } from '../benchmarks/loft.js';
 import { DRIVER_ATTACK_TARGET } from '../benchmarks/driver.js';
 import { personalOptimals } from '../benchmarks/personal.js';
 
@@ -997,7 +997,7 @@ const CHECKS: Record<string, TargetMetric[]> = {
 function benchmarkFor(metric: TargetMetric, profile: ClubProfile): number | null {
   const carry = profile.carry.median;
   const hasCarry = Number.isFinite(carry) && carry > 0;
-  const spin = () => personalOptimals(profile.club, profile.clubSpeed.median, 'pga', profile.attackAngle.median)
+  const spin = () => personalOptimals(profile.club, profile.clubSpeed.median, 'pga', profile.attackAngle.median, profile.loft)
     ?.windows.find((w) => w.metric === 'spinRate');
   switch (metric) {
     case 'carrySpread':
@@ -1009,7 +1009,7 @@ function benchmarkFor(metric: TargetMetric, profile: ClubProfile): number | null
     case 'faceSpread': return 1.2;
     case 'lowPointSpread': return 1;
     // A clean strike with this club: a wedge tops out near 1.2 and a driver near 1.5.
-    case 'smashFactor': return SMASH_CEILING[profile.club] ? SMASH_CEILING[profile.club]! - 0.02 : null;
+    case 'smashFactor': { const best = smashCeiling(profile.club, profile.loft); return best ? best - 0.02 : null; }
     case 'badStrikes': return 5;
     case 'strikeBias': return 2;
     case 'strikeSpread': return 5;

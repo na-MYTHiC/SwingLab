@@ -199,11 +199,14 @@ function explain(d: Direction, changed: Movement[], n: number): string {
 function Wall() {
   const { badges, career } = useStore();
   const [open, setOpen] = useState<string | null>(null);
+  const [every, setEvery] = useState(false);
   const all = [...badges];
   const won = (a: Achievement) => a.earned;
   const metal = { gold: 0, silver: 1, bronze: 2 };
   all.sort((a, b) => Number(won(b)) - Number(won(a)) || (won(a) ? metal[a.tier] - metal[b.tier] : b.progress - a.progress));
   if (all.length === 0) return <p className="muted">Hit fifteen or more shots in a session to start earning them.</p>;
+  // The ones won and the three closest; two dozen empty rings are not a goal.
+  const near = Math.ceil((all.filter(won).length + 3) / 3) * 3;
   const shown = all.find((a) => a.id === open);
   const when = shown ? career.badges.get(shown.id) : null;
   return (
@@ -215,7 +218,7 @@ function Wall() {
         </div>
       )}
       <ul className="wall">
-        {all.map((a) => (
+        {(every ? all : all.slice(0, near)).map((a) => (
           <li key={a.id}>
             <button type="button" aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? null : a.id)}>
               <Medal tier={a.tier} earned={won(a)} progress={a.progress} />
@@ -224,6 +227,7 @@ function Wall() {
           </li>
         ))}
       </ul>
+      {all.length > near && <button type="button" className="button quiet" style={{ marginTop: 14 }} onClick={() => setEvery(!every)}>{every ? 'Show fewer' : `Show all ${all.length}`}</button>}
     </>
   );
 }

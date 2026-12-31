@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
 import {
-  buildClubProfiles, GREEN_RADIUS_YDS, missPattern, NO_CONDITIONS, trackManIndices, type Club, type MissPattern, type ClubProfile, type ClubYardage, type Shot,
+  buildClubProfiles, GREEN_RADIUS_YDS, missPattern, NO_CONDITIONS, type Club, type MissPattern, type ClubProfile, type ClubYardage, type Shot,
 } from '@swinglab/core';
 import { groupOf } from '../data.js';
 import { capital, clubFor, clubName, idealsFor, missAdvice, sideways } from '../golf.js';
-import { badList, clubLog, FAIRWAY, goodSwing, holds, tourLines, type LogRow } from '../coach.js';
+import { badList, clubLog, FAIRWAY, goodSwing, holds, landing, strikeCost, strikeTests, tourLines, type LogRow } from '../coach.js';
 import { dayDate, num, plural, shortDate } from '../format.js';
 import { useNav } from '../nav.js';
 import { useStore } from '../store.js';
+import { GearPanel } from './Gear.js';
+import { bent, IRONS, lieFit } from '../gear.js';
 import { Bar, Gauge, Shield } from './game-bits.js';
 import { Flying, longest } from './Scene.js';
-import { TourTable, tourSay } from './Tour.js';
+import { DriverTable, TourTable, tourSay } from './Tour.js';
 import { Face, Pattern, Range, plottable } from './Field.js';
 
 const FLAG = 'swinglab.flag';
@@ -63,6 +65,7 @@ export function Clubs() {
           {bag.clubs.length > 0 && (
             <section className="section">
               <h2>Your bag</h2>
+              {bag.clubs.some((c) => IRONS.includes(c.club)) && <GearPanel />}
               {place && (
                 <>
                   <div className="seg" role="group" aria-label="Distances for">
@@ -136,7 +139,7 @@ const list = (names: string[]): string =>
 
 /** One club: its pattern, any shot in it, and what the numbers were. */
 export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | null }) {
-  const { course: bag, sessions, readOf, ranks } = useStore();
+  const { course: bag, sessions, readOf, ranks, gear } = useStore();
   const [picked, setPicked] = useState<string | null>(null);
 
   const source = useMemo((): { shots: Shot[]; profile: ClubProfile | undefined; yardage: ClubYardage | null; note: string } | null => {
@@ -162,14 +165,18 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
   const group = { ...groupOf(club, shots, p, null), focus: false };
   const o = group.outline;
   const misses = missPattern(shots);
-  const tm = trackManIndices(shots.filter((s) => s.flags.length === 0));
   const air = sessionId ? readOf(sessionId)?.report.conditions ?? NO_CONDITIONS : bag.air;
   const ideals = p && p.shotCount >= 5 ? idealsFor(p, air) : [];
-  const bad = ideals.filter((i) => i.you < i.lo || i.you > i.hi).length;
   const rank = sessionId === null ? ranks.get(club) : undefined;
   const tour = p && p.shotCount >= 5 ? tourLines(p, air) : [];
+  // Launch, spin, smash and attack are in the tour table; this is the rest.
+  const control = tour.length > 0 ? ideals.filter((i) => !tour.some((l) => l.key === i.key)) : ideals;
+  const bad = control.filter((i) => i.you < i.lo || i.you > i.hi).length;
+  const lie = p ? lieFit(club, shots.flatMap((s) => (s.flags.length === 0 && s.dynamicLie !== null ? [s.dynamicLie] : [])), p.carry.median, gear) : '';
   const best = goodSwing(shots);
   const hold = group.around ? null : holds(shots, club, GREEN_RADIUS_YDS);
+  const lands = p ? landing(p) : '';
+  const cost = strikeCost(shots);
   const log = sessionId === null ? clubLog(sessions, club, air) : [];
 
   return (
@@ -217,14 +224,15 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
             </p>
           </section>
         )}
-        {hold && (
+        {(hold || lands) && (
           <section className="panel panel-gap">
             <h2>On the course</h2>
-            <p style={{ marginTop: 8 }}>
+            {hold && <p style={{ marginTop: 8 }}>
               Aimed at the middle, {hold.now} of {hold.of} good strikes would {hold.tee ? 'find an ordinary fairway' : 'land on an ordinary green'}.
               {hold.aimed - hold.now >= Math.max(2, hold.of * 0.05) && Math.abs(hold.move) >= 3
                 ? ` Aim ${Math.abs(hold.move)} yards ${hold.move > 0 ? 'right' : 'left'} of it and the same swings give you ${hold.aimed}.` : ''}
-            </p>
+            </p>}
+            {lands && <p style={{ marginTop: 8 }}>{lands}</p>}
           </section>
         )}
         {tour.length > 0 && (
@@ -233,8 +241,16 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
             <p style={{ marginBottom: 10 }}>{tourSay(tour)}</p>
             <div className="panel"><TourTable lines={tour} /></div>
             <p className="sub" style={{ marginTop: 10 }}>
-              &ldquo;At your speed&rdquo; is tour quality for how fast you swing now{club === 'Dr' ? ', using TrackMan\u2019s driver optimizer' : ''}. PGA is TrackMan&rsquo;s tour average, 2023 season{air.raw ? ', with carry moved to the air your numbers are in' : ''}.
+              &ldquo;At your speed&rdquo; is tour quality for how fast you swing now{p?.loft ? ` and your ${p.loft}° of loft` : ''}{club === 'Dr' ? ', using TrackMan\u2019s driver optimizer' : ''}. PGA is TrackMan&rsquo;s tour average, 2023 season{air.raw ? ', with carry moved to the air your numbers are in' : ''}.
+              {!gear && IRONS.includes(club) ? ' If your irons have strong lofts, set them under Clubs, or low spin will look like a fault.' : ''}
             </p>
+          </section>
+        )}
+        {club === 'Dr' && p && p.ballSpeed.n >= 5 && (
+          <section className="section">
+            <h2>You against other golfers</h2>
+            <DriverTable profile={p} />
+            <p className="sub" style={{ marginTop: 10 }}>TrackMan&rsquo;s averages by handicap, in order of ball speed. It ranks your speed and strike, not your scoring.</p>
           </section>
         )}
         {best && (
@@ -248,19 +264,18 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
           </section>
         )}
         {misses && <Misses m={misses} club={club} />}
-        {ideals.length > 0 && (
+        {control.length > 0 && (
           <section className="section">
-            <h2>You against the ideal</h2>
+            <h2>Control</h2>
             <p className="muted">
               {bad === 0 ? 'Every number is where it should be.' : `${capital(plural(bad, 'number'))} outside the ideal, worst first.`}
-              {Number.isFinite(p!.clubSpeed.median) && tour.length > 0 ? ` Set for your ${Math.round(p!.clubSpeed.median)} mph swing.` : ''}
             </p>
             <div className="panel" style={{ paddingBlock: 4 }}>
-              {ideals.slice(0, 4).map((i) => <Gauge {...i} key={i.key} />)}
-              {ideals.length > 4 && (
+              {control.slice(0, 4).map((i) => <Gauge {...i} key={i.key} />)}
+              {control.length > 4 && (
                 <details>
-                  <summary>{plural(ideals.length - 4, 'more number')}</summary>
-                  {ideals.slice(4).map((i) => <Gauge {...i} key={i.key} />)}
+                  <summary>{plural(control.length - 4, 'more number')}</summary>
+                  {control.slice(4).map((i) => <Gauge {...i} key={i.key} />)}
                 </details>
               )}
             </div>
@@ -269,10 +284,30 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
         <section className="section">
           <h2>Where you strike it</h2>
           {shots.filter((s) => s.impactOffset !== null).length >= 3
-            ? <Face shots={shots} club={club} />
+            ? (
+              <>
+                <Face shots={shots} club={club} />
+                {cost && (
+                  <p style={{ marginTop: 10 }}>
+                    At the same club speed, your good strikes {[
+                      cost.toe && `toward the toe carry ${plural(Math.round(cost.toe.lost), 'yard')} less`,
+                      cost.heel && `toward the heel carry ${plural(Math.round(cost.heel.lost), 'yard')} less`,
+                    ].filter(Boolean).join(' and those ')} than your middle ones.
+                  </p>
+                )}
+                {strikeTests(club) && <p className="sub" style={{ marginTop: 8 }}>{strikeTests(club)}</p>}
+              </>
+            )
             : <p className="muted">TrackMan did not record strike location for enough of these.</p>}
         </section>
-        {p && (
+        {lie && (
+          <section className="section panel">
+            <h2>Does the lie fit?</h2>
+            <p style={{ marginTop: 8 }}>{lie}</p>
+            <p className="sub" style={{ marginTop: 8 }}>Built lie assumes a standard set, {gear ? bent(gear.upright) : ''}.</p>
+          </section>
+        )}
+        {p && tour.length === 0 && (
           <section className="section">
             <h2>Typical numbers</h2>
             <dl className="facts panel">
@@ -284,7 +319,6 @@ export function ClubPage({ club, sessionId }: { club: Club; sessionId: string | 
               <Fact label="Attack" value={p.attackAngle.median} dp={1} unit="°" sign />
               <Fact label="Path" value={p.clubPath.median} dp={1} unit="°" sign />
               <Fact label="Face to path" value={p.faceToPath.median} dp={1} unit="°" sign />
-              <Fact label="TrackMan smash" value={tm.smashIndex ?? NaN} unit="%" />
             </dl>
           </section>
         )}
