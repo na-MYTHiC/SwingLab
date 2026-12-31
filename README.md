@@ -10,7 +10,7 @@ API bills — see [Why it is free](#why-it-is-free).
 
 | Piece | State |
 | --- | --- |
-| `packages/core` — schema, ingest, diagnosis, impact, practice | **Built and tested**, 431 tests |
+| `packages/core` — schema, ingest, diagnosis, impact, practice | **Built and tested** |
 | `apps/app` — React PWA (browser, mobile, installable) | **Built and live** at https://na-mythic.github.io/SwingLab/ (case-sensitive) |
 | `apps/desktop` — Tauri shell + folder watcher | **Scaffolded, not compiled** — needs platform webview dev packages |
 

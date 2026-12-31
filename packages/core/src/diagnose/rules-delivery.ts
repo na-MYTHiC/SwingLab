@@ -34,9 +34,7 @@ export const dynamicLoftConsistencyRule: Rule = {
         id: 'dynamic-loft-inconsistent',
         club: profile.club,
         severity: d.mad >= 4 ? 'major' : 'minor',
-        confidence: spinIsModelled(profile.spinMeasuredShare)
-          ? downgrade(confidenceForSpread(d.n))
-          : confidenceForSpread(d.n),
+        confidence: confidenceForSpread(d.n),
         title: `You deliver a different loft on every ${profile.club}`,
         detail:
           `Loft at impact swings about ±${round(d.mad, 1)}° around ${round(d.median, 1)}°, ` +
@@ -69,9 +67,7 @@ export const launchWindowRule: Rule = {
         id: 'launch-window-wide',
         club: profile.club,
         severity: l.mad >= 3.2 ? 'major' : 'minor',
-        confidence: spinIsModelled(profile.spinMeasuredShare)
-          ? downgrade(confidenceForSpread(l.n))
-          : confidenceForSpread(l.n),
+        confidence: confidenceForSpread(l.n),
         title: `Your ${profile.club} launches through a very wide window`,
         detail:
           `Launch angle ranges from ${round(l.min, 1)}° to ${round(l.max, 1)}° — a spread of ` +
@@ -282,9 +278,7 @@ export const speedAdjustedEfficiencyRule: Rule = {
         id: 'below-tour-efficiency',
         club: profile.club,
         severity: shortfall >= 0.1 ? 'major' : 'minor',
-        confidence: spinIsModelled(profile.spinMeasuredShare)
-          ? downgrade(confidenceFor(speed.n))
-          : confidenceFor(speed.n),
+        confidence: confidenceFor(speed.n),
         title: `You are leaving about ${yardsAvailable} yards in the strike, not the swing`,
         detail:
           `You swing the ${profile.club} at ${round(speed.median, 1)} mph against a tour average of ` +

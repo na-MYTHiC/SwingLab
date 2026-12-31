@@ -1,6 +1,7 @@
 import type { Finding, TargetResult } from '@swinglab/core';
 import { buttonFor, capital, headlineFor, idealFor, idealsFor, plain } from '../golf.js';
 import { groupOf, sessionGroups } from '../data.js';
+import { history } from '../coach.js';
 import { dayDate, plural } from '../format.js';
 import { useNav } from '../nav.js';
 import { activeRun } from '../runState.js';
@@ -18,13 +19,16 @@ export const costs = (strokes: number): string =>
     : strokes < 1.25 ? 'Costs about a shot a round' : `Costs about ${Math.round(strokes * 2) / 2} shots a round`);
 
 export function Today() {
-  const { latest, focus, options, setFocus, bag, last, career, quests, test, error } = useStore();
+  const { latest, focus, options, about, setFocus, bag, last, career, quests, test, error } = useStore();
   const { open, go } = useNav();
   if (!latest) return null;
-  const { session, report } = latest;
-  const groups = sessionGroups(latest);
+  const problem = focus ? about(focus) : null;
+  // A club last hit two sessions ago is drawn from that session, not from today's.
+  const from = problem?.read ?? latest;
+  const { session, report } = from;
+  const groups = sessionGroups(from);
   const yardage = (f: Finding) => bag.clubs.find((c) => c.club === f.club)?.yardage ?? null;
-  const strokes = (f: Finding) => report.priorities.find((p) => p.finding === f)?.impact.courseStrokes ?? 0;
+  const strokes = (f: Finding) => about(f)?.cost ?? 0;
   const headline = focus ? headlineFor(focus, yardage(focus)) : null;
   const profile = report.profiles.find((p) => p.club === focus?.club);
   const ideal = focus && profile ? idealFor(focus, idealsFor(profile, report.conditions)) : null;
@@ -68,6 +72,9 @@ export function Today() {
             {headline?.say ?? (report.profiles.length === 0 ? 'No clubs could be read from this session.' : 'Nothing stands out as a problem.')}
           </h1>
         </div>
+        {problem && history(problem) && (
+          <p className="muted">{history(problem)}{from !== latest ? ` You last hit it on ${dayDate(session.startedAt)}.` : ''}</p>
+        )}
         {focus?.confidence === 'low' && <p className="muted">An early sign. More shots would settle it.</p>}
         <p>
           {headline ? headline.meanwhile
@@ -93,7 +100,7 @@ export function Today() {
               {ideal && <Gauge {...ideal} />}
               {test && test.today !== null && (
                 <p style={{ marginTop: 6 }}>
-                  In the {test.name}, last session scores <strong>{test.today} out of 10</strong>. {test.counts}.
+                  In the {test.name}, your last session with it scores <strong>{test.today} out of 10</strong>. {test.counts}.
                 </p>
               )}
             </section>
@@ -119,7 +126,7 @@ export function Today() {
                 </li>
               ))}
             </ul>
-            <p className="sub" style={{ marginTop: 10 }}>Shots a round, estimated from your own pattern. Tap one to work on it instead.</p>
+            <p className="sub" style={{ marginTop: 10 }}>Shots a round, estimated from your own pattern over your recent sessions. Tap one to work on it instead.</p>
           </section>
         )}
 
@@ -135,7 +142,7 @@ export function Today() {
           </section>
         )}
         <section className="section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <p className="muted">{dayDate(session.startedAt)}, {plural(report.shotCount, 'shot')}</p>
+          <p className="muted">{dayDate(latest.session.startedAt)}, {plural(latest.report.shotCount, 'shot')}</p>
           <AddFiles className="button">Add session</AddFiles>
         </section>
       </div>

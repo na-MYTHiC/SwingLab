@@ -33,6 +33,7 @@ export const plottable = (s: Shot): boolean =>
   && !s.flags.includes('unusable') && !s.flags.includes('implausible');
 
 const STRIPE = 10;
+const isBad = (s: Shot) => s.flags.includes('mishit') || s.flags.includes('unusable');
 
 export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -124,9 +125,11 @@ function bounds(groups: Group[]) {
 
 /** One club, close enough to see every ball. */
 export function Pattern({
-  group, height = 380, picked = null, onPick,
+  group, height = 380, picked = null, onPick, zone,
 }: {
   group: Group;
+  /** An ordinary green, or fairway, drawn to scale behind the balls. */
+  zone?: { radius?: number; half?: number; carry: number } | undefined;
   height?: number;
   picked?: string | null;
   onPick?: (id: string | null) => void;
@@ -177,6 +180,8 @@ export function Pattern({
           }
         >
           <Turf f={f} every={every} around={group.around} />
+          {zone?.radius && <circle className="zone" cx={X(f, 0)} cy={Y(f, zone.carry)} r={zone.radius * s} />}
+          {zone?.half && <rect className="zone" x={X(f, -zone.half)} width={zone.half * 2 * s} y={-4} height={height + 8} />}
           <line className="target" x1={X(f, 0)} x2={X(f, 0)} y1={0} y2={height} />
           {group.around && (
             <path className="flag" d={`M ${X(f, 0) - 1.5} ${Y(f, 0)} v -34 h 3 l 22 8 l -22 8 v 18 z`} />
@@ -332,8 +337,12 @@ export function Thumb({ groups, size = 64 }: { groups: Group[]; size?: number })
 
 /** Where on the club the ball was struck, looking at the face. */
 export function Face({ shots, club }: { shots: Shot[]; club: Club }) {
-  const hits = shots.filter((s) => s.impactOffset !== null && Math.abs(s.impactOffset) < 60);
+  // Every strike has a place on the face, shanks included; only the good ones have an average.
+  const hits = shots.filter((s) => s.impactOffset !== null && !s.flags.includes('implausible') && !s.flags.includes('partial'));
   if (hits.length < 3) return null;
+  const poor = hits.filter(isBad);
+  const good = hits.filter((s) => !isBad(s));
+  const typical = good.length ? good.reduce((a, s) => a + s.impactOffset!, 0) / good.length : 0;
   const wood = club === 'Dr' || club.endsWith('w');
   // Seen from in front, a right-handed club has its toe on the left.
   const outline = wood
@@ -344,37 +353,19 @@ export function Face({ shots, club }: { shots: Shot[]; club: Club }) {
     <figure className="face">
       <svg
         viewBox="0 0 200 116" role="img"
-        aria-label={`${hits.length} strikes on the ${clubName(club)} face, average ${Math.abs(Math.round(hits.reduce((a, s) => a + s.impactOffset!, 0) / hits.length))} millimetres towards the ${hits.reduce((a, s) => a + s.impactOffset!, 0) > 0 ? 'toe' : 'heel'}`}
+        aria-label={`${good.length} good strikes on the ${clubName(club)} face${good.length ? `, average ${Math.abs(Math.round(typical))} millimeters toward the ${typical > 0 ? 'toe' : 'heel'}` : ''}, and ${poor.length} bad ones`}
       >
         <path className="face-shape" d={outline} />
         {!wood && <path className="face-lines" d="M62 48h50M62 58h76M62 68h80M62 78h80M62 88h80M62 98h80" />}
         <path className="face-mid" d={`M100 ${cy - 9} v18 M91 ${cy} h18`} />
         <g className="focus">
-          {hits.map((s) => (
-            <circle key={s.id} className="shot" r="3.4" cx={100 - s.impactOffset! * 1.7} cy={cy - Math.max(-22, Math.min(22, s.impactHeight ?? 0)) * 1.5} />
+          {[...good, ...poor].map((s) => (
+            <circle key={s.id} className={isBad(s) ? 'shot poor' : 'shot'} r="3.4" cx={Math.max(6, Math.min(194, 100 - s.impactOffset! * 1.7))} cy={cy - Math.max(-22, Math.min(22, s.impactHeight ?? 0)) * 1.5} />
           ))}
         </g>
       </svg>
       <figcaption><span>Toe</span><span>Heel</span></figcaption>
+      {poor.length > 0 && <p className="sub face-key"><i className="dot" /> good <i className="dot poor" /> bad strike</p>}
     </figure>
-  );
-}
-
-/** The strike, small: where the balls met the face around its middle. */
-export function StrikeThumb({ shots, size = 64 }: { shots: Shot[]; size?: number }) {
-  const hits = shots.filter((s) => s.impactOffset !== null);
-  const c = size / 2;
-  const at_ = (mm: number) => Math.max(-c + 5, Math.min(c - 5, mm * 1.15));
-  return (
-    <div className="thumb field" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox={`0 0 ${size} ${size}`} height={size}>
-        <rect className="stripe" width={size} height={size} />
-        <path className="face-lines" d={[14, 23, 32, 41, 50].map((y) => `M8 ${y}h${size - 16}`).join(' ')} />
-        <path className="face-mid" d={`M${c} ${c - 7}v14M${c - 7} ${c}h14`} />
-        {hits.map((s) => (
-          <circle key={s.id} className="shot" style={{ strokeWidth: 0.75 }} r={2.4} cx={c - at_(s.impactOffset!)} cy={c - at_(s.impactHeight ?? 0)} />
-        ))}
-      </svg>
-    </div>
   );
 }

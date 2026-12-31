@@ -19,6 +19,7 @@ export interface MissPattern {
   bad: number;
   /** The commonest kind of bad strike, when half or more are alike and there is evidence for it. */
   badKind: BadStrike | null;
+  kinds: Map<BadStrike | 'other', number>;
   good: number;
   /** Of the good strikes: how many missed the window each way. */
   left: number;
@@ -48,21 +49,28 @@ const isBad = (s: Shot) => s.flags.includes('mishit') || s.flags.includes('unusa
  * it is called fat only when contact is known to have been central.
  */
 export function badKindOf(shots: Shot[]): BadStrike | null {
+  const kinds = badStrikeKinds(shots);
+  const bad = [...kinds.values()].reduce((a, n) => a + n, 0);
+  const top = [...kinds].filter(([k]) => k !== 'other').sort((a, b) => b[1] - a[1])[0];
+  return top && top[1] >= 2 && top[1] * 2 >= bad ? top[0] as BadStrike : null;
+}
+
+/** Every bad strike sorted by what went wrong; `other` when the file cannot say. */
+export function badStrikeKinds(shots: Shot[]): Map<BadStrike | 'other', number> {
   const real = shots.filter((s) => !s.flags.includes('implausible') && !s.flags.includes('partial'));
   const bad = real.filter(isBad);
-  if (bad.length < 2 || !real[0]) return null;
+  const kinds = new Map<BadStrike | 'other', number>();
+  if (!real[0]) return kinds;
   const grass = !['driver', 'putter'].includes(clubFamily(real[0].club));
   const launch = median(pluck(real.filter((s) => !isBad(s)), (s) => s.launchAngle));
-  const kinds = new Map<BadStrike, number>();
   for (const s of bad) {
     const x = s.impactOffset;
     const k: BadStrike | null = x !== null && x <= -12 ? 'heel' : x !== null && x >= 12 ? 'toe'
       : s.launchAngle !== null && s.launchAngle < launch * 0.7 ? 'thin'
         : grass && ((x !== null && Math.abs(x) <= 8) || (s.lowPointDistance !== null && s.lowPointDistance < 0)) ? 'fat' : null;
-    if (k) kinds.set(k, (kinds.get(k) ?? 0) + 1);
+    kinds.set(k ?? 'other', (kinds.get(k ?? 'other') ?? 0) + 1);
   }
-  const top = [...kinds].sort((a, b) => b[1] - a[1])[0];
-  return top && top[1] >= 2 && top[1] * 2 >= bad.length ? top[0] : null;
+  return kinds;
 }
 
 export function missPattern(shots: Shot[]): MissPattern | null {
@@ -91,6 +99,7 @@ export function missPattern(shots: Shot[]): MissPattern | null {
   return {
     total: real.length, bad: bad.length,
     badKind: badKindOf(shots),
+    kinds: badStrikeKinds(shots),
     good: good.length, left: left.length, right: right.length,
     short: byLength ? good.filter(isShort).length : null,
     long: byLength ? good.filter(isLong).length : null,

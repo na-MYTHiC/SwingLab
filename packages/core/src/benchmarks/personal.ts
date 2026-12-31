@@ -20,7 +20,7 @@ import { DRIVER_ATTACK_TARGET, driverOptimal } from './driver.js';
  *     buy carry when you cannot buy it with speed.
  *   - PGA 7-iron launches 16.1°; LPGA launches **18.5°**. Slower swings need
  *     a higher launch to hold the same flight.
- *   - PGA 7-iron smash is 1.34; LPGA is **1.38** — higher, not lower.
+ *   - PGA 7-iron smash is 1.34; LPGA is **1.36** — higher, not lower.
  *
  * None of that falls out of a scaling law. It falls out of two populations
  * who have each optimised for their own speed, which is exactly what a player

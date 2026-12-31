@@ -1,8 +1,8 @@
 import {
   buildClubProfiles, buildTrends, buildYardageBook, carryFactor, compareClubs, diagnoseSession,
   evaluateTargets, findingKey, markImplausible, markMishits, markUnusable, prescribePractice,
-  trendableClubs, buildBaseline,
-  type Club, type ClubProfile, type ClubYardage, type Finding, type PracticeDuration,
+  trendableClubs, buildBaseline, NO_CONDITIONS,
+  type Club, type ClubProfile, type ClubYardage, type Conditions, type Finding, type PracticeDuration,
   type PracticeSession, type PracticeTarget, type SessionReport, type Shot, type ShotSession,
   type TargetResult, type Trend,
 } from '@swinglab/core';
@@ -26,6 +26,14 @@ export function newestFirst<T extends { session: ShotSession }>(list: T[]): T[] 
 /** The engine writes flags onto the shots it is given, so it gets its own. */
 export const cloneSession = (s: ShotSession): ShotSession =>
   ({ ...s, shots: s.shots.map((x) => ({ ...x, flags: [] })) });
+
+/** Its own copies of a session's shots, each marked good or bad. */
+export function flagged(s: ShotSession): Shot[] {
+  const shots = cloneSession(s).shots;
+  markImplausible(shots); markUnusable(shots); markMishits(shots);
+  return shots;
+}
+const goodShots = (s: ShotSession): Shot[] => flagged(s).filter((x) => x.flags.length === 0);
 
 export interface Read { session: ShotSession; report: SessionReport }
 
@@ -55,7 +63,10 @@ export function causes(report: SessionReport): Finding[] {
       && (p.explainedBy === null || of(p.finding) > 2 * (cost.get(p.explainedBy) ?? 0)))
     .map((p) => p.finding)
     .sort((a, b) => of(b) - of(a));
+  return strikeFirst(list, of);
+}
 
+export function strikeFirst(list: Finding[], of: (f: Finding) => number): Finding[] {
   // Face and path measured off a wandering strike mostly describe the strike, so
   // when the two cost much the same on one club, strike goes first.
   for (let i = 1; i < list.length; i++) {
@@ -125,7 +136,10 @@ export interface BagClub {
   profile: ClubProfile;
   yardage: ClubYardage | null;
 }
-export interface Bag { clubs: BagClub[]; partial: Club[] }
+export interface Bag { clubs: BagClub[]; partial: Club[]; /** The air these distances are for. */ air: Conditions }
+
+/** What a course by the sea on a mild day does to a ball: nothing. */
+export const SEA_LEVEL: Conditions = { altitudeFeet: 0, temperatureF: 70, ball: null, windNormalised: true, raw: 'sea level' };
 
 const SESSIONS_PER_CLUB = 6;
 
@@ -164,9 +178,9 @@ function sameClub(lists: Shot[][]): Shot[] {
  * and 80 yards has no "carry". Each session is put into the air of the newest
  * one, so a number here is the number the bay will show.
  */
-export function buildBag(sessions: ShotSession[]): Bag {
+export function buildBag(sessions: ShotSession[], to: Conditions | null = null): Bag {
   const air = (s: ShotSession | undefined) => (s?.conditions?.raw ? carryFactor(s.conditions) : null);
-  const here = air(sessions[0]);
+  const here = to ? carryFactor(to) : air(sessions[0]);
   const full = new Map<Club, Shot[][]>();
   const partial = new Set<Club>();
 
@@ -178,6 +192,7 @@ export function buildBag(sessions: ShotSession[]): Bag {
     const scale = (v: number | null) => (v === null ? null : v * k);
     const shots = own.map((s) => ({
       ...s, id: `${session.id}/${s.id}`, carry: scale(s.carry), total: scale(s.total),
+      side: scale(s.side), sideTotal: scale(s.sideTotal), curve: scale(s.curve),
     }));
     markImplausible(shots); markUnusable(shots); markMishits(shots);
     const by = new Map<Club, Shot[]>();
@@ -201,7 +216,10 @@ export function buildBag(sessions: ShotSession[]): Bag {
     clubs.push({ club, shots, profile, yardage: buildYardageBook(shots).clubs[0] ?? null });
   }
   clubs.sort((a, b) => compareClubs(a.club, b.club));
-  return { clubs, partial: [...partial].filter((c) => !full.has(c)).sort(compareClubs) };
+  return {
+    clubs, partial: [...partial].filter((c) => !full.has(c)).sort(compareClubs),
+    air: to ?? sessions[0]?.conditions ?? NO_CONDITIONS,
+  };
 }
 
 /* ---------------------------------------------------------------- drawing */
@@ -254,11 +272,11 @@ const middle = (values: number[]): number => {
   return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
 };
 
-/** Shot-to-shot spread of face to path within a session. */
+/** Shot-to-shot spread of face to path within a session, good strikes only. */
 function wander(sessions: ShotSession[], club: Club): number {
   const off: number[] = [];
   for (const s of sessions) {
-    const v = s.shots.filter((x) => x.club === club && x.faceToPath !== null).map((x) => x.faceToPath!);
+    const v = goodShots(s).filter((x) => x.club === club && x.faceToPath !== null).map((x) => x.faceToPath!);
     if (v.length < 3) continue;
     const mid = middle(v);
     off.push(...v.map((x) => Math.abs(x - mid)));

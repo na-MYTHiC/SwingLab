@@ -2,7 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
 import {
-  challengeFor, findingKey, ingest, scoreChallenge, type Achievement, type Challenge, scoringZone, type Finding, type IngestWarning, type PracticeDuration,
+  challengeFor, findingKey, ingest, scoreChallenge, type Achievement, type Challenge, isSignificant, scoringZone, type Finding, type IngestWarning, type PracticeDuration,
   type ScoringZone, type ShotSession,
 } from '@swinglab/core';
 import {
@@ -18,14 +18,19 @@ import {
 import { VERSION } from './version.js';
 import { SAMPLE_SESSIONS, isSampleSession } from './sample.js';
 import {
-  buildBag, causes, lastTime, newestFirst, planFor, progress, read, sameShots,
+  buildBag, lastTime, SEA_LEVEL, newestFirst, planFor, progress, read, sameShots,
   type Bag, type Progress, type Read,
 } from './data.js';
+import { LOOK_BACK, problems, type Problem } from './coach.js';
 import { plural } from './format.js';
 import { useNav } from './nav.js';
 
 /** What the player chose to work on, per session. */
 const FOCUS = 'swinglab.focus';
+
+/** Whose air the Clubs tab is in: the bay's, as TrackMan showed it, or a sea-level course's. */
+const PLACE = 'swinglab.place';
+export type Place = 'bay' | 'sea';
 
 export interface Toast { text: string; undo?: () => void }
 
@@ -35,11 +40,18 @@ interface Store {
   /** Any session, read by the engine; remembered while the history is unchanged. */
   readOf: (id: string) => Read | null;
   bag: Bag;
+  /** The same clubs in the air the player chose; null place when it makes no difference. */
+  course: Bag;
+  place: Place | null;
+  setPlace: (p: Place) => void;
   zone: ScoringZone;
   progress: Progress;
   last: ReturnType<typeof lastTime>;
   /** Problems worth working on, biggest first, and the one chosen. */
   options: Finding[];
+  /** Where each came from, what it costs over recent sessions, and how often it has been there. */
+  problems: Problem[];
+  about: (f: Finding) => Problem | null;
   focus: Finding | null;
   setFocus: (f: Finding) => void;
   plan: (duration: PracticeDuration) => ReturnType<typeof planFor> | null;
@@ -124,11 +136,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const latest = sessions[0] ? readOf(sessions[0].id) : null;
   const bag = useMemo(() => buildBag(sessions), [sessions]);
+  const [where, setWhere] = useState<Place>(() => {
+    try { return localStorage.getItem(PLACE) === 'sea' ? 'sea' : 'bay'; } catch { return 'bay'; }
+  });
+  const place = isSignificant(sessions[0]?.conditions) ? where : null;
+  const course = useMemo(() => (place === 'sea' ? buildBag(sessions, SEA_LEVEL) : bag), [place, sessions, bag]);
+  const setPlace = useCallback((p: Place) => {
+    setWhere(p);
+    try { localStorage.setItem(PLACE, p); } catch { /* asks again next time */ }
+  }, []);
   const zone = useMemo(() => scoringZone(sessions), [sessions]);
   const direction = useMemo(() => progress(sessions), [sessions]);
   const last = useMemo(() => (sessions[0] ? lastTime(sessions[0], sessions) : null), [sessions]);
 
-  const options = useMemo(() => (latest ? causes(latest.report) : []), [latest]);
+  // A few more than are looked back over, so a club left at home once is still in it.
+  const found = useMemo(
+    () => problems(sessions.slice(0, LOOK_BACK + 3).flatMap((s) => readOf(s.id) ?? [])),
+    [sessions, readOf],
+  );
+  const options = useMemo(() => found.map((p) => p.finding), [found]);
+  const about = useCallback((f: Finding) => found.find((p) => p.finding === f) ?? null, [found]);
   const focus = useMemo(() => {
     const key = latest ? chosen[latest.session.id] : undefined;
     return options.find((f) => findingKey(f) === key) ?? options[0] ?? null;
@@ -176,10 +203,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const ranks = useMemo(() => new Map(bag.clubs.map((c) => [c.club as string, rankClub(c)])), [bag]);
   const test = useMemo(() => {
     if (!latest || !focus) return null;
-    const { report, session } = latest;
+    const { report, session } = about(focus)?.read ?? latest;
     const c = challengeFor(focus, report.profiles);
     return c && { ...c, today: scoreChallenge(focus, report.profiles, session.shots) };
-  }, [latest, focus]);
+  }, [latest, focus, about]);
   const badges = useMemo(() => {
     const won = (a: Achievement) => ({ ...a, earned: a.earned || life.badges.has(a.id) });
     return [
@@ -197,8 +224,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const plan = useCallback(
-    (duration: PracticeDuration) => (latest ? planFor(latest.report, focus, duration) : null),
-    [latest, focus],
+    (duration: PracticeDuration) => (latest ? planFor(((focus && about(focus)?.read) ?? latest).report, focus, duration) : null),
+    [latest, focus, about],
   );
   const commit = useCallback((duration: PracticeDuration) => {
     const p = plan(duration);
@@ -241,7 +268,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         break;
       }
       const counts = new Map<string, number>();
-      for (const w of result.warnings) counts.set(w.message, (counts.get(w.message) ?? 0) + 1);
+      // TrackMan writes dates the American way, so in America that is not a question worth asking.
+      const usual = /-US$/i.test(navigator.language);
+      for (const w of result.warnings.filter((x) => !(usual && x.code === 'ambiguous-date'))) counts.set(w.message, (counts.get(w.message) ?? 0) + 1);
       notes[session.id] = [...counts].map(([m, n]) => (n > 1 ? `${m} (${n} times)` : m));
       added.push(session);
     }
@@ -347,7 +376,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [take]);
 
   const value: Store = {
-    sessions, latest, readOf, bag, zone, progress: direction, last, options, focus, setFocus, plan, commit,
+    sessions, latest, readOf, bag, zone, progress: direction, last, options, problems: found, about, course, place, setPlace, focus, setFocus, plan, commit,
     warnings, error, addFiles, loadSample, clearSample,
     clearError: () => setError(null),
     hasSample: stored.some((s) => isSampleSession(s.session.sourceRef)),
