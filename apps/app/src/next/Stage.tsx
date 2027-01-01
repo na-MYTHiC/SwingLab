@@ -88,7 +88,7 @@ export function Stage({ lanes, club, view, height, picked, onPick, onClub, label
   fly?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
-  const key = `${view} ${club ?? ''} ${width} ${lanes.map((l) => l.shots.length + l.club).join()}`;
+  const key = `${view} ${club ?? ''} ${width} ${lanes.map((l) => `${l.club}${l.shots.length}${l.shots[0]?.id}${l.shots[0]?.carry}`).join()}`;
   const next = useMemo(() => camera(view, width || 1, height, box(lanes, club), club !== null), [key, height]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = useRun(key, 520);
   const was = useRef(next); const shown = useRef(next);

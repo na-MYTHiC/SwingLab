@@ -53,3 +53,9 @@ it('picks a good shot as the best, and says which way a shot bent', () => {
   expect(story({ ...base, side: -12, faceToPath: 4 })).toMatch(/curved left\./);
   expect(story({ ...base, side: 0, faceToPath: -4 })).toContain('flew straight. Finished on the line at 150');
 });
+
+it('says so when a club or its strike was never recorded', () => {
+  const blind = { ...d, bag: { ...bag, clubs: bag.clubs.map((c) => ({ ...c, profile: { ...c.profile, impactOffset: { ...c.profile.impactOffset, median: NaN, mad: NaN } } })) } };
+  expect(answer(`face:${clubs[0]}`, blind).say.join(' ')).toContain('did not record where');
+  expect(answer('off', { ...d, bag: { ...bag, clubs: [] } }).say.join(' ')).toContain('no shots with that club');
+});

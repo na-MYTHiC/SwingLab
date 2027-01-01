@@ -224,7 +224,7 @@ function Costs() {
 function Caddie({ from }: { from: number | null }) {
   const d = useStore();
   const [at, setAt] = useState(() => { if (from) return from; try { const n = Number(localStorage.getItem('swinglab.flag')); return n >= 40 && n <= 300 ? n : 150; } catch { return 150; } });
-  const set = (n: number) => { const v = Math.max(40, Math.min(300, n)); setAt(v); try { localStorage.setItem('swinglab.flag', String(v)); } catch { /* it lasts until a reload */ } };
+  const set = (n: number) => { const v = Math.max(40, Math.min(300, n)); setAt(v); };
   return (
     <div className="pad caddie">
       <output>{at}<small> yds</small></output>

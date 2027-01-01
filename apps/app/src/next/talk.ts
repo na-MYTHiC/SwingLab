@@ -67,6 +67,7 @@ export function bestShot(shots: Shot[]): Shot | null {
   return scored.sort((a, b) => a.v - b.v)[0]?.s ?? null;
 }
 
+const NONE = 'There are no shots with that club yet. If TrackMan did not record the club, pick it on the bay screen next time.';
 const costly = (c: number) => (c < 0.15 ? 'very little' : c < 0.75 ? 'about half a shot a round' : c < 1.25 ? 'about a shot a round' : `about ${Math.round(c * 2) / 2} shots a round`);
 const clubAsk = (c: Club): Ask => ({ id: `club:${c}`, q: `Tell me about my ${clubName(c)}` });
 
@@ -152,7 +153,8 @@ export function answer(id: string, d: Data): Answer {
     }
     case 'why': {
       const c = d.bag.clubs.find((x) => x.club === arg);
-      const t = c && why(c.shots, c.club);
+      if (!c) { out.say.push(NONE); break; }
+      const t = why(c.shots, c.club);
       out.say.push(t ?? 'That one finishes close enough to the line. There is nothing to explain.');
       if (c) out.show.push({ kind: 'above', lanes: bagLanes(d.bag), club: c.club });
       const split = splitMiss(d.bag);
@@ -162,7 +164,8 @@ export function answer(id: string, d: Data): Answer {
       break;
     }
     case 'face': {
-      const c = d.bag.clubs.find((x) => x.club === arg); if (!c) break;
+      const c = d.bag.clubs.find((x) => x.club === arg); if (!c) { out.say.push(NONE); break; }
+      if (!Number.isFinite(c.profile.impactOffset.median)) { out.say.push('TrackMan did not record where on the face you hit that club.'); out.next.push(clubAsk(c.club)); break; }
       const lost = strikeCost(c.shots); const mid = c.profile.impactOffset.median;
       out.say.push(`Your typical ${clubName(c.club)} strike is ${Math.abs(mid) < 2 ? 'in the middle' : `${Math.round(Math.abs(mid))} mm toward the ${mid > 0 ? 'toe' : 'heel'}`}, and it moves about ${Math.round(c.profile.impactOffset.mad)} mm either way.`);
       if (lost) out.say.push([lost.toe && `Good strikes toward the toe lose you ${Math.round(lost.toe.lost)} yards.`, lost.heel && `Good strikes toward the heel lose you ${Math.round(lost.heel.lost)} yards.`].filter(Boolean).join(' '));
@@ -211,7 +214,7 @@ export function answer(id: string, d: Data): Answer {
       out.next.push(clubAsk(arg as Club), { id: 'better', q: 'Am I getting better overall?' });
       break;
     case 'distances':
-      out.say.push('Your typical carry on a good strike, and the number eight in ten of them pass.');
+      out.say.push('The big number is your typical carry on a good strike. Eight in ten good strikes pass the small one.');
       out.show.push({ kind: 'distances' });
       out.next.push({ id: 'caddie', q: 'Which club should I hit?' }, { id: 'tour', q: 'How close am I to tour?' });
       break;

@@ -5,7 +5,7 @@ import { Face, useWidth } from '../components/Field.js';
 import { badList, clubLog, strikeCost } from '../coach.js';
 import { badStrikeKinds } from '@swinglab/core';
 import { groupOf } from '../data.js';
-import { dayDate, plural, shortDate } from '../format.js';
+import { dayDate, num, plural, shortDate } from '../format.js';
 import { capital, clubName } from '../golf.js';
 import { useStore } from '../store.js';
 import { bandsFor, good, inBand, median, METRICS, show, word, type Band, type Key, type Metric } from './numbers.js';
@@ -76,7 +76,7 @@ export function Shots() {
 
       {view === 'face'
         ? <div className="nx-face pad">{mine
-          ? (mine.shots.filter((s) => s.impactOffset !== null).length >= 3 ? <Face shots={shot ? [...mine.shots.filter((s) => s !== shot).map((s) => ({ ...s, flags: ['mishit' as const] })), shot] : mine.shots} club={mine.club} /> : <p className="muted">TrackMan did not record where on the face these were hit.</p>)
+          ? (mine.shots.filter((s) => s.impactOffset !== null).length >= 3 ? <Face shots={shot && shot.impactOffset !== null ? [shot] : mine.shots} club={mine.club} /> : <p className="muted">TrackMan did not record where on the face these were hit.</p>)
           : <p className="muted">Pick a club to see where on the face you hit it.</p>}</div>
         : <Stage lanes={lanes} club={chosen} view={view} height={Math.round(Math.min(420, Math.max(300, window.innerHeight * 0.42)))} picked={shot}
             onPick={(s) => setId(s?.id ?? null)} onClub={pickClub}
@@ -169,7 +169,7 @@ export function story(s: Shot): string {
     const bend = s.side !== null && s.carry !== null ? s.side - Math.tan((d * Math.PI) / 180) * s.carry : 0;
     const f = s.faceToPath !== null && Math.sign(s.faceToPath) === Math.sign(bend) ? s.faceToPath : null;
     const start = Math.abs(d) < 1 ? 'Started on line' : `Started ${Math.abs(d).toFixed(0)}° ${d < 0 ? 'left' : 'right'}`;
-    out.push(`${start}${Math.abs(bend) < Math.max(3, (s.carry ?? 0) * 0.03) ? ' and flew straight' : `, then curved ${bend < 0 ? 'left' : 'right'}${f !== null && Math.abs(f) >= 1 ? ` because the face was ${f < 0 ? 'closed' : 'open'} to the path` : ''}`}.`);
+    out.push(s.side === null || s.carry === null ? `${start}.` : `${start}${Math.abs(bend) < Math.max(3, (s.carry ?? 0) * 0.03) ? ' and flew straight' : `, then curved ${bend < 0 ? 'left' : 'right'}${f !== null && Math.abs(f) >= 1 ? ` because the face was ${f < 0 ? 'closed' : 'open'} to the path` : ''}`}.`);
   }
   if (s.side !== null && s.carry !== null) out.push(`Finished ${Math.round(Math.abs(s.side)) === 0 ? 'on the line' : `${Math.round(Math.abs(s.side))} ${s.side < 0 ? 'left' : 'right'}`} at ${Math.round(s.carry)}.`);
   return out.join(' ');
@@ -278,7 +278,7 @@ function Sessions({ club, air }: { club: Club; air: Conditions }) {
       <div className="nx-head"><h2>Session by session</h2></div>
       <table className="compare">
         <thead><tr><th>Date</th><th>Speed</th><th>Smash</th><th>Carry</th><th>Bad</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td>{shortDate(r.date)}</td><td>{Math.round(r.speed)}</td><td>{r.smash.toFixed(2)}</td><td>{Math.round(r.carry)}</td><td>{Math.round(r.bad)}%</td></tr>)}</tbody>
+        <tbody>{rows.map((r) => <tr key={r.id}><td>{shortDate(r.date)}</td><td>{num(r.speed, 0)}</td><td>{num(r.smash, 2)}</td><td>{num(r.carry, 0)}</td><td>{Math.round(r.bad)}%</td></tr>)}</tbody>
       </table>
     </section>
   );
