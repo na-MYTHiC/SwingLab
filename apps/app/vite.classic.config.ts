@@ -1,9 +1,9 @@
 import { defineConfig, mergeConfig } from 'vite';
 import base from './vite.config.js';
 
-/** The new layout, beside the live app at /next/ and sharing its saved sessions. */
+/** The layout before 3.0, at /classic/, sharing the app's saved sessions. */
 export default mergeConfig(base, defineConfig({
-  root: 'next',
+  root: 'classic',
   publicDir: false,
-  build: { outDir: '../dist/next', emptyOutDir: true },
+  build: { outDir: '../dist/classic', emptyOutDir: true },
 }));

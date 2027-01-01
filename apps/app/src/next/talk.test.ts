@@ -13,7 +13,7 @@ const bag = buildBag(sessions);
 const focus = found[0]!.finding;
 const test_ = challengeFor(focus, found[0]!.read.report.profiles);
 const d = {
-  sessions, latest: reads[0]!, bag, course: bag, problems: found, focus, progress: progress(sessions), gear: null,
+  sessions, latest: reads[0]!, bag, course: bag, problems: found, focus, progress: progress(sessions), gear: null, last: null,
   about: (f: Finding) => found.find((p) => p.finding === f) ?? null,
   readOf: (id: string) => reads.find((r) => r.session.id === id) ?? null, test: test_ && { ...test_, today: 5 },
 };

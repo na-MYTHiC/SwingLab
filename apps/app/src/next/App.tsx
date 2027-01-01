@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { AddFiles } from '../components/bits.js';
 import { PlanPage, RunPage } from '../components/Practice.js';
 import { Results } from '../components/Progress.js';
@@ -22,9 +23,22 @@ export default function App() {
 
 function Shell() {
   const { tab, pages, go } = useNav();
-  const { sessions, toast, say, clearError } = useStore();
+  const { sessions, toast, say, clearError, addFiles } = useStore();
+  const [dragging, setDragging] = useState(false);
+  // A file can be dropped anywhere, on any screen.
+  useEffect(() => {
+    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDragging(true); } };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setDragging(false); };
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer) return;
+      e.preventDefault(); setDragging(false);
+      if (e.dataTransfer.files.length > 0) void addFiles(e.dataTransfer.files);
+    };
+    window.addEventListener('dragover', over); window.addEventListener('dragleave', leave); window.addEventListener('drop', drop);
+    return () => { window.removeEventListener('dragover', over); window.removeEventListener('dragleave', leave); window.removeEventListener('drop', drop); };
+  }, [addFiles]);
   return (
-    <div>
+    <div className={dragging ? 'dragging' : undefined}>
       <div {...(pages.length > 0 ? { inert: '' as unknown as boolean } : {})}>
         {sessions.length === 0 ? <Empty /> : (
           <>
@@ -69,7 +83,11 @@ function Empty() {
       {error && <p className="note error" role="alert">{error}</p>}
       <AddFiles className="button main">Add TrackMan sessions</AddFiles>
       <button type="button" className="link" onClick={loadSample}>Look around with sample sessions</button>
-      <p className="sub">This is a preview of a new layout. If SwingLab already has your sessions but they aren&rsquo;t here, save a backup in its settings and add that file.</p>
+      <details>
+        <summary>How do I export from TrackMan?</summary>
+        <p>On the bay computer, open Table View, then File Options, then TrackMan CSV. Send yourself the file and add it here. You can add several at once.</p>
+      </details>
+      <p className="sub">Free, and your shots never leave this device.</p>
     </main>
   );
 }
