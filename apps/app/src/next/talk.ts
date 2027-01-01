@@ -144,7 +144,7 @@ export function answer(id: string, d: Data): Answer {
       else if (s.all >= 3) out.say.push('On a good strike, every number is where a tour player’s would be at your speed.');
       if (bad) out.say.push(`${plural(bad, 'bad strike')}: ${badList(badStrikeKinds(c.shots))}.`);
       const hold = holds(c.shots, c.club, GREEN_RADIUS_YDS);
-      if (hold) out.say.push(`Aimed at the middle, ${hold.now} of ${hold.of} good strikes would ${hold.tee ? 'find an ordinary fairway' : 'land on an ordinary green'}.${Math.abs(hold.move) >= 2 && hold.aimed > hold.now ? ` Aim ${Math.abs(hold.move)} yards ${hold.move > 0 ? 'right' : 'left'} and it is ${hold.aimed}.` : ''}`);
+      if (hold) out.say.push(`Aimed at the middle, ${hold.now} of ${hold.of} good strikes would ${hold.tee ? 'find an ordinary fairway' : 'land on an ordinary green'}.${Math.abs(hold.move) >= 2 && hold.aimed > hold.now ? ` Aim ${Math.abs(hold.move)} yards ${hold.move > 0 ? 'right' : 'left'} and ${hold.aimed} would.` : ''}`);
       if (landing(p)) out.say.push(landing(p));
       if (c.shots.length < 15) out.say.push('That is only a few shots, so treat it as a first look.');
       out.show.push({ kind: 'above', lanes: bagLanes(d.bag), club: c.club }, { kind: 'tiles', shots: c.shots, profile: p, air: d.bag.air });

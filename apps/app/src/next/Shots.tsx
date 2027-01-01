@@ -102,7 +102,7 @@ export function Shots() {
         {!all && session && (
           <section className="nx-foot">
             <h2>About this session</h2>
-            <p className="muted">{[sessionKindLabel(session.kind), one?.report.score ? `${one.report.score.total} out of 100` : ''].filter(Boolean).join(', ')}. {air.raw ? airSay(air) : ''}</p>
+            <p className="muted">{[sessionKindLabel(session.kind), one?.report.score ? `${one.report.score.total} out of 100` : ''].filter(Boolean).join(', ')}. {air.altitudeFeet !== null ? airSay(air) : ''}</p>
             {notes.length > 0 && <ul className="muted">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
             <div className="nx-two">
               <button type="button" className="button" disabled={sharing} onClick={() => void share()}>{sharing ? 'Making it' : 'Share as a picture'}</button>
