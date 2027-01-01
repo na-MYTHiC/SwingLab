@@ -1,7 +1,6 @@
 # Handoff
 
-Updated 1 January 2027, at version 2.6.0, with a new layout out for the owner to
-try. Update or delete this file as the work moves on.
+Updated 1 January 2027, at version 3.0.0, which made the new layout the live app.
 
 The app: **https://na-mythic.github.io/SwingLab/** (the capitals matter; an
 all-lowercase address gives a 404).
@@ -33,37 +32,34 @@ cause of it. In their words where it helps:
 - It shouldn't look unfinished. They're happy for bugs to be found and fixed
   without being asked first, and for design calls to be made for them.
 
-## The new layout, being tried
+## The layout
 
-The owner doesn't like the current layout and opens their coaching chat instead.
-A replacement is at **https://na-mythic.github.io/SwingLab/next/**. The app at the
-main address must not change to it until they say so.
+Version 3.0.0 replaced the old layout, which the owner disliked enough to open
+their coaching chat instead. They said to put it live without a trial first, so
+**they have not yet said whether they like it**. The old one is still at
+`/SwingLab/classic/`, reached from Settings, with the same saved sessions.
 
-- Code: `apps/app/src/next/`, built by `vite.next.config.ts` into `dist/next`.
-  It uses the same store, engine and saved sessions as the live app.
-- It registers no service worker, because the live app's deletes every cache but
-  its own. So it needs a connection.
-- **Coach** (home) is a conversation. `talk.ts` turns each question into a
-  calculation from the player's own shots; `understand()` matches typed
-  questions. It is not a language model, and it says so when it can't match one.
-- **Shots** is every import: one picture from above, behind or side on
-  (`Stage.tsx`), every shot as a bar, each club's numbers against its target.
-  Three shades repeat through the bag so neighboring clubs never match.
-- **Practice** and **Your game** reuse the live app's plan, runner, badges and
-  irons panel.
-- To ship it: point `main.tsx` at `next/App`, move `next.css` over, drop the
-  components it replaces, fix the checks in `tools/check`, and bump the version.
+- Code: `apps/app/src/next/`, started by `src/main.tsx`. It shares the store,
+  plan, runner, badges, irons panel and Settings with the old one.
+- The old layout is `src/App.tsx`, started by `src/classic.tsx` and built by
+  `vite.classic.config.ts` into `dist/classic`. It registers no service worker,
+  because the live app's deletes every cache but its own, so it needs a
+  connection.
+- `public/next/index.html` sends the old trial address to the app.
+- To go back: swap the imports in `src/main.tsx` and `src/classic.tsx` and bump
+  the version. To retire the old layout once the owner is happy: remove
+  `classic`, its config, the Layout part of Settings, `tools/check/browser.mjs`
+  and the components only `src/App.tsx` uses.
 
 ## Where things stand
 
 | Screen | What it does |
 |---|---|
-| Today | The problem costing the most over recent sessions, how often it has been there, others to choose from, and one button to practice it |
-| Plan and practice | A 60 or 120 minute plan, then a step-by-step runner with a timer, checks and a scored ten-ball test |
-| Clubs | Every club's pattern on one field, a draggable flag for "what do I hit here?", bay or sea-level distances, and a page per club: against the PGA Tour, on a green or fairway, when it goes right, how it misses, session by session |
-| Sessions | Every import, what changed since last time, share as an image, delete with Undo |
-| Your game | How close each club is to tour quality, what keeps coming back, a full report to copy to a coach, level, estimated handicap, club ranks, badges, quests, records |
-| Settings | Theme, backup and restore, sample data, version |
+| Coach | Opens with the problem costing the most, its picture and its cost. Answers questions about each club, distances, what to hit, tour comparison, irons and costs. `talk.ts` calculates each answer from the player's shots; `understand()` matches typed questions. It is not a language model, and says so when it can't match one |
+| Shots | Every import: one picture from above, behind or side on (`Stage.tsx`), each club in its own shade and named, every shot as a bar to replay, each club's numbers against its target, a strike map, session notes, share as an image, delete with Undo |
+| Practice | The plan for the chosen problem, last time's targets, then a step-by-step runner with a timer, checks and a scored ten-ball test |
+| Your game | How close each club is to tour quality, a full report to copy, irons, level, badges, quests, records |
+| Settings | Theme, backup and restore, sample data, old or new layout, version |
 
 `apps/desktop`, a Tauri shell that would watch the TrackMan export folder, is
 scaffolding. It has never been compiled.

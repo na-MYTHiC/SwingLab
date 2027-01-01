@@ -238,6 +238,9 @@ function Findings({ list, bag }: { list: Finding[]; bag: ReturnType<typeof useSt
   );
 }
 
+/** Both layouts share this page, so it offers whichever one you are not in. */
+const OLD = /\/classic\/(index\.html)?$/.test(window.location.pathname);
+
 export function Settings() {
   const { theme, setTheme, backup, sessions, hasSample, hasOwn, loadSample, clearSample, watching, watch, error } = useStore();
   return (
@@ -271,6 +274,11 @@ export function Settings() {
           ? <button type="button" className="button" onClick={clearSample}>Remove the samples</button>
           : <button type="button" className="button" onClick={loadSample}>Load the samples</button>}
       </section>}
+      <section className="section stack">
+        <h2>Layout</h2>
+        <p>{OLD ? 'This is the old layout. Your sessions are the same in both.' : 'The layout from before version 3 is still here, with the same sessions.'}</p>
+        <a className="button" href={OLD ? '../' : './classic/'}>{OLD ? 'Use the new layout' : 'Use the old layout'}</a>
+      </section>
       <p className="muted section">{buildStamp()}</p>
     </div>
   );

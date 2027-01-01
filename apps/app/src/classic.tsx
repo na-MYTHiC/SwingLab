@@ -1,9 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.js';
-import '../styles.css';
-import './next.css';
+import './styles.css';
 
-// No service worker here. The live app's clears every cache but its own, so a
-// second one would fight it; this preview simply needs a connection.
+// The layout before 3.0, kept at /classic/ on the same saved sessions. It has no
+// service worker of its own: the main app's covers it.
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

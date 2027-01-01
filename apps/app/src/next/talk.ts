@@ -1,8 +1,9 @@
-import { badStrikeKinds, type Club, type ClubProfile, type Conditions, type Shot } from '@swinglab/core';
-import { badList, clubLog, gapSay, goodSwing, history, landing, splitMiss, standing, strikeCost, tiring, tourLines, type Problem } from '../coach.js';
+import { badStrikeKinds, GREEN_RADIUS_YDS, type Club, type ClubProfile, type Conditions, type Shot } from '@swinglab/core';
+import { badList, clubLog, gapSay, goodSwing, history, holds, landing, splitMiss, standing, strikeCost, tiring, tourLines, type Problem } from '../coach.js';
 import { groupOf, sessionGroups, type Bag, type Read } from '../data.js';
 import { dayDate, plural } from '../format.js';
 import { capital, clubFor, clubName, headlineFor, sideways } from '../golf.js';
+import { lieFit } from '../gear.js';
 import type { useStore } from '../store.js';
 import type { Lane } from './Stage.js';
 import { good, median } from './numbers.js';
@@ -30,7 +31,7 @@ export type Show =
   | { kind: 'copy' };
 export interface Ask { q: string; id: string }
 export interface Answer { say: string[]; show: Show[]; next: Ask[] }
-type Data = Pick<ReturnType<typeof useStore>, 'sessions' | 'latest' | 'bag' | 'course' | 'problems' | 'focus' | 'about' | 'progress' | 'readOf' | 'test' | 'gear'>;
+type Data = Pick<ReturnType<typeof useStore>, 'sessions' | 'latest' | 'bag' | 'course' | 'problems' | 'focus' | 'about' | 'progress' | 'readOf' | 'test' | 'gear' | 'last'>;
 
 export const lanesOf = (r: Read): Lane[] => sessionGroups(r).map((g) => ({ ...g, tag: g.club }));
 const bagLanes = (bag: Bag): Lane[] => bag.clubs.map((c) => ({ ...groupOf(c.club, c.shots, c.profile, null), tag: c.club }));
@@ -81,6 +82,7 @@ export function opening(d: Data): Answer {
   if (d.focus && p) {
     say.push(`**${headlineFor(d.focus, d.bag.clubs.find((c) => c.club === d.focus!.club)?.yardage ?? null).say}** That costs you ${costly(p.cost)}${p.read === r ? '' : `, going by ${dayDate(p.read.session.startedAt)}`}.`);
   } else say.push('**Nothing stands out as a problem.** Either it went well or there were too few shots with one club to tell.');
+  if (d.last) say.push(`You hit ${d.last.results.filter((x) => x.met).length} of ${d.last.results.length} targets from last time.`);
   const praise = goodNews(d, r);
   if (praise) say.push(praise);
   const next: Ask[] = [];
@@ -141,6 +143,8 @@ export function answer(id: string, d: Data): Answer {
       if (s.worst) out.say.push(gapSay(s.worst));
       else if (s.all >= 3) out.say.push('On a good strike, every number is where a tour player’s would be at your speed.');
       if (bad) out.say.push(`${plural(bad, 'bad strike')}: ${badList(badStrikeKinds(c.shots))}.`);
+      const hold = holds(c.shots, c.club, GREEN_RADIUS_YDS);
+      if (hold) out.say.push(`Aimed at the middle, ${hold.now} of ${hold.of} good strikes would ${hold.tee ? 'find an ordinary fairway' : 'land on an ordinary green'}.${Math.abs(hold.move) >= 2 && hold.aimed > hold.now ? ` Aim ${Math.abs(hold.move)} yards ${hold.move > 0 ? 'right' : 'left'} and it is ${hold.aimed}.` : ''}`);
       if (landing(p)) out.say.push(landing(p));
       if (c.shots.length < 15) out.say.push('That is only a few shots, so treat it as a first look.');
       out.show.push({ kind: 'above', lanes: bagLanes(d.bag), club: c.club }, { kind: 'tiles', shots: c.shots, profile: p, air: d.bag.air });
@@ -157,6 +161,8 @@ export function answer(id: string, d: Data): Answer {
       const t = why(c.shots, c.club);
       out.say.push(t ?? 'That one finishes close enough to the line. There is nothing to explain.');
       if (c) out.show.push({ kind: 'above', lanes: bagLanes(d.bag), club: c.club });
+      const lie = lieFit(c.club, c.shots.flatMap((s) => (good(s) && s.dynamicLie !== null ? [s.dynamicLie] : [])), c.profile.carry.median, d.gear);
+      if (lie) out.say.push(lie);
       const split = splitMiss(d.bag);
       if (split) out.say.push(`Your ${clubName(split.short)} goes ${sideways(split.shortSide).replace(/\d+ /, '')} and your ${clubName(split.long)} goes ${sideways(split.longSide).replace(/\d+ /, '')}. Opposite misses are usually timing and not aim.`);
       for (const o of d.bag.clubs) if (o.club !== arg && why(o.shots, o.club) && out.next.length < 2) out.next.push({ id: `why:${o.club}`, q: `What about my ${clubName(o.club)}?` });

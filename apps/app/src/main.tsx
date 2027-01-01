@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.js';
+import App from './next/App.js';
 import './styles.css';
+import './next/next.css';
 import { VERSION } from './version.js';
 
 const root = document.getElementById('root');

@@ -5,8 +5,9 @@ import { Face, useWidth } from '../components/Field.js';
 import { badList, clubLog, strikeCost } from '../coach.js';
 import { badStrikeKinds } from '@swinglab/core';
 import { groupOf } from '../data.js';
-import { dayDate, num, plural, shortDate } from '../format.js';
-import { capital, clubName } from '../golf.js';
+import { dayDate, num, plural, sessionKindLabel, shortDate } from '../format.js';
+import { capital, clubName, plain } from '../golf.js';
+import { shareCard } from '../shareCard.js';
 import { useStore } from '../store.js';
 import { bandsFor, good, inBand, median, METRICS, show, word, type Band, type Key, type Metric } from './numbers.js';
 import { Stage, type Lane, type View } from './Stage.js';
@@ -15,7 +16,8 @@ const VIEWS: [View | 'face', string][] = [['above', 'Above'], ['behind', 'Behind
 
 /** Every shot, from any side, one club or all of them, and what the file said about it. */
 export function Shots() {
-  const { sessions, readOf, course: bag, deleteSession } = useStore();
+  const { sessions, readOf, course: bag, deleteSession, warnings, error } = useStore();
+  const [sharing, setSharing] = useState(false);
   const [from, setFrom] = useState<string>(sessions[0]?.id ?? 'all');
   const [club, setClub] = useState<Club | null>(null);
   const [view, setView] = useState<View | 'face'>('above');
@@ -44,6 +46,12 @@ export function Shots() {
   const shot = list.find((s) => s.id === id) ?? null;
   const pickClub = (c: Club | null) => { setClub(c); setId(null); };
   const session = sessions.find((s) => s.id === from);
+  const notes = one ? [...(warnings[from] ?? []), ...one.report.dataNotes, ...(one.report.discardedCount > 0 ? [`${plural(one.report.discardedCount, 'shot')} left out as topped or misread.`] : [])].map(plain) : [];
+  const share = async () => {
+    if (!one) return;
+    setSharing(true);
+    try { await shareCard(one.report, one.session.startedAt, one.session.shots); } finally { setSharing(false); }
+  };
 
   return (
     <div className="view nx">
@@ -55,6 +63,7 @@ export function Shots() {
         </button>
         <AddFiles className="nx-add"><span aria-hidden="true">+</span><span className="sr-only">Add a session</span></AddFiles>
       </header>
+      {error && <div className="pad"><p className="note error" role="alert">{error}</p></div>}
       {choosing && (
         <ul className="nx-days pad">
           {[{ id: 'all', at: null as Date | null, n: 0 }, ...sessions.map((s) => ({ id: s.id, at: s.startedAt, n: s.shots.length }))].map((s) => (
@@ -91,11 +100,16 @@ export function Shots() {
             : <AllClubs data={data} onClub={pickClub} />}
         {mine && !shot && all && <Sessions club={mine.club} air={air} />}
         {!all && session && (
-          <div className="nx-foot">
-            <button type="button" className="link" onClick={() => deleteSession(session.id)}>Delete this session</button>
-          </div>
+          <section className="nx-foot">
+            <h2>About this session</h2>
+            <p className="muted">{[sessionKindLabel(session.kind), one?.report.score ? `${one.report.score.total} out of 100` : ''].filter(Boolean).join(', ')}. {air.raw ? airSay(air) : ''}</p>
+            {notes.length > 0 && <ul className="muted">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+            <div className="nx-two">
+              <button type="button" className="button" disabled={sharing} onClick={() => void share()}>{sharing ? 'Making it' : 'Share as a picture'}</button>
+              <button type="button" className="button" onClick={() => deleteSession(session.id)}>Delete session</button>
+            </div>
+          </section>
         )}
-        {!all && air.raw && <p className="sub" style={{ marginTop: 16 }}>{airSay(air)}</p>}
       </div>
     </div>
   );

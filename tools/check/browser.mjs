@@ -1,10 +1,11 @@
+// The OLD layout, at /classic/; the live one is checked by layout.mjs.
 // Clicks through the whole app in a real browser: every screen at four widths in
-// both themes, accessibility, tap sizes, import, backup, offline, old saved data.
+// both themes, accessibility, tap sizes, import, backup, old saved data.
 // Needs `pnpm build` and the preview running (see CLAUDE.md). Two halves, side by side:
 //   node tools/check/browser.mjs 0/2      node tools/check/browser.mjs 1/2
 import {createRequire} from 'module';import {readFileSync,readdirSync,mkdirSync} from 'fs';import {tmpdir} from 'os';import {fileURLToPath} from 'url';
 const pw=createRequire('/')('playwright');const R=fileURLToPath(new URL('../../',import.meta.url));const S=`${tmpdir()}/swinglab-check`;mkdirSync(S,{recursive:true});
-const AXE=readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'),'utf8');const U='http://127.0.0.1:4300/';
+const AXE=readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'),'utf8');const U='http://127.0.0.1:4300/classic/';
 const b=await pw.chromium.launch(); const bad=[]; const ok=[]; const T=(n,c,x='')=>c?ok.push(n):bad.push(`${n} ${x}`);
 const page=async(o={})=>{const c=await b.newContext({viewport:{width:390,height:844},acceptDownloads:true,...o});const p=await c.newPage();p.on('pageerror',e=>bad.push('PAGEERROR '+e.message));p.on('console',m=>m.type()==='error'&&bad.push('CONSOLE '+m.text()));await p.goto(U);return p;};
 const sample=async p=>{await p.getByText('Look around with sample').click();await p.getByRole('button',{name:'See what to work on'}).click();await p.waitForTimeout(250)};
@@ -47,7 +48,6 @@ jobs.push(async()=>{const p=await page();const f=n=>({name:n,mimeType:'text/csv'
  await add(p,{name:'x.csv',mimeType:'text/csv',buffer:Buffer.from('hello')});await p.waitForTimeout(300);T('bad file explained',await p.getByRole('alert').isVisible());
  await tab(p,'Clubs');const a=await p.locator('.ask output').innerText();const g=await p.locator('.grip').boundingBox();await p.mouse.move(g.x+40,g.y+34);await p.mouse.down();await p.mouse.move(g.x+40,g.y-60,{steps:4});await p.mouse.up();T('flag drags',a!==await p.locator('.ask output').innerText());
  await p.locator('.field .club').last().click();await p.waitForTimeout(300);T('club from field',await p.locator('[role=dialog]').count()===1);const c=await p.locator('[role=dialog] .field .shot').first().boundingBox();await p.mouse.click(c.x+5,c.y+5);await p.waitForTimeout(100);T('tap a ball',/yards,/.test(await p.locator('[role=dialog] .side').innerText()));await p.context().close();});
-jobs.push(async()=>{const p=await page();await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForTimeout(900);await p.context().setOffline(true);await p.reload();await p.waitForTimeout(600);T('offline from first visit',await p.getByText('Level up').isVisible());T('offline fonts',await p.evaluate(()=>document.fonts.check('20px "Barlow Condensed"')&&[...document.fonts].every(f=>f.status!=='error')));await p.context().close();});
 jobs.push(async()=>{const p=await page();await sample(p);const open=()=>p.locator('main .button.main').click(),dl=()=>p.locator('[role=dialog]').count();const nap=()=>p.waitForTimeout(220);
  await open();await nap();await p.goBack();await nap();await p.goForward();await nap();T('forward shows nothing odd',await dl()===0);await open();await nap();await p.goBack();await nap();T('back after forward closes',await dl()===0);
  const store=()=>p.evaluate(()=>localStorage.getItem('swinglab.targets.v1'));await open();await nap();T('looking saves nothing',await store()===null);await p.getByRole('button',{name:'Start',exact:true}).click();await nap();const t1=await store();T('start saves targets',/7i/.test(t1));await p.locator('.runner-nav .main').click();await p.getByRole('button',{name:'Leave'}).click();await nap();await p.goBack();await nap();

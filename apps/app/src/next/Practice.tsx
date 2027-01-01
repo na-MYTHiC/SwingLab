@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { findingKey } from '@swinglab/core';
 import { PlanPage, TestCard } from '../components/Practice.js';
+import { TargetRows } from '../components/Today.js';
 import { QuestList } from '../components/game-bits.js';
 import { history } from '../coach.js';
 import { capital, headlineFor } from '../golf.js';
@@ -8,7 +9,7 @@ import { useStore } from '../store.js';
 
 /** One job, the test for it, and the hour that gets you there. */
 export function Practice() {
-  const { focus, about, problems, setFocus, test, quests } = useStore();
+  const { focus, about, problems, setFocus, test, quests, last } = useStore();
   const [other, setOther] = useState(false);
   const p = focus ? about(focus) : null;
   const topic = focus ? headlineFor(focus, null).topic : null;
@@ -30,6 +31,7 @@ export function Practice() {
       </div>
       <PlanPage />
       <div className="pad">
+        {last && <section><div className="nx-head"><h2>Last time&rsquo;s targets</h2><span className="muted">{last.results.filter((r) => r.met).length} of {last.results.length}</span></div><TargetRows results={last.results} /></section>}
         <h2 className="nx-head" style={{ marginBottom: 12 }}>Goals</h2>
         <div className="panel"><QuestList quests={quests} /></div>
       </div>

@@ -1,4 +1,4 @@
-// Screenshots of a simulated golfer's first import, Today and plan. Needs the preview running.
+// The old layout, at /classic/. Screenshots of a simulated golfer's first import, Today and plan. Needs the preview running.
 //   O=/tmp/shots node tools/check/screens.mjs
 import {createRequire} from 'module';import {writeFileSync,mkdirSync} from 'fs';process.argv[2]='lib';
 const {chromium}=createRequire('/')('playwright');const {P,make,setSeed}=await import('./golfers.mjs');mkdirSync(process.env.O,{recursive:true});
@@ -8,7 +8,7 @@ const U={clubSpeed:'mph',ballSpeed:'mph',lowPointDistance:'in',impactOffset:'mm'
 const b=await chromium.launch();
 for(const [name,file,scheme] of [['25% shanks','shank','dark'],['aimed 4 deg left (club square)','aim','light']]){setSeed(9);const [club,p]=P[name];const s=make(club,30,p);
 const csv=[H.join(','),K.map(k=>U[k]?`[${U[k]}]`:'').join(','),...s.map(x=>K.map(k=>x[k]==null?'':typeof x[k]==='number'?Math.round(x[k]*1000)/1000:x[k]).join(','))].join('\n');writeFileSync(`${process.env.O}/${file}.csv`,csv);
-const c=await b.newContext({viewport:{width:390,height:844},colorScheme:scheme,deviceScaleFactor:1});const pg=await c.newPage();pg.setDefaultTimeout(5000);pg.on('pageerror',e=>console.log('ERR',e.message));await pg.goto('http://127.0.0.1:4300/');
+const c=await b.newContext({viewport:{width:390,height:844},colorScheme:scheme,deviceScaleFactor:1});const pg=await c.newPage();pg.setDefaultTimeout(5000);pg.on('pageerror',e=>console.log('ERR',e.message));await pg.goto('http://127.0.0.1:4300/classic/');
 await pg.locator('input[type=file]').first().setInputFiles(`${process.env.O}/${file}.csv`);await pg.waitForTimeout(1500);await pg.screenshot({path:`${process.env.O}/${file}-1.png`});
 console.log(await pg.evaluate(()=>document.body.innerText.slice(0,500)));
 await pg.getByText('See what to work on').click();await pg.waitForTimeout(2500);await pg.screenshot({path:`${process.env.O}/${file}-2.png`,fullPage:true});

@@ -38,7 +38,7 @@ it.
 - **A block's `rationale` isn't shown anywhere.** Put what the golfer needs to
   know in its `setup` steps.
 - **Look:** greys plus one orange, set at the top of `styles.css`. No links
-  between pages except the bottom bar.
+  between pages except the bottom bar and the layout switch in Settings.
 
 ## Checking a change
 
@@ -51,15 +51,16 @@ node tools/check/plans.mjs         # any nonsense in a plan?
 ```
 
 The last three need the engine built. For anything visible, build, serve it, run
-both halves of the browser check, and look at screenshots:
+the browser check, and look at screenshots:
 
 ```
 pnpm build
 cd apps/app && node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4300 &
-node tools/check/browser.mjs 0/2   # and 1/2, side by side
-O=/tmp/shots node tools/check/screens.mjs
+node tools/check/layout.mjs        # the live layout
+node tools/check/browser.mjs 0/2   # the old one at /classic/; and 1/2, side by side
+O=/tmp/shots node tools/check/screens.mjs   # the old one
 ```
 
 In Claude's cloud sessions Playwright is already installed; never run
 `playwright install`. The offline check can fail when the machine is busy: run
-that half again alone before treating it as a bug.
+`layout.mjs` again alone before treating it as a bug.
