@@ -196,7 +196,7 @@ function explain(d: Direction, changed: Movement[], n: number): string {
 }
 
 /** Every badge, won ones first, each saying what it takes when tapped. */
-function Wall() {
+export function Wall() {
   const { badges, career } = useStore();
   const [open, setOpen] = useState<string | null>(null);
   const [every, setEvery] = useState(false);
@@ -232,7 +232,7 @@ function Wall() {
   );
 }
 
-function Line({ m }: { m: Movement }) {
+export function Line({ m }: { m: Movement }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const w = WHAT[m.trend.metric]!;
   const abs = m.trend.metric === 'faceToPath';

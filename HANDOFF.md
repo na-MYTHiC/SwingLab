@@ -1,7 +1,7 @@
 # Handoff
 
-Updated 31 December 2026, at version 2.6.0. Nothing is half done. Update or
-delete this file as the work moves on.
+Updated 1 January 2027, at version 2.6.0, with a new layout out for the owner to
+try. Update or delete this file as the work moves on.
 
 The app: **https://na-mythic.github.io/SwingLab/** (the capitals matter; an
 all-lowercase address gives a 404).
@@ -32,6 +32,27 @@ cause of it. In their words where it helps:
   golfer.
 - It shouldn't look unfinished. They're happy for bugs to be found and fixed
   without being asked first, and for design calls to be made for them.
+
+## The new layout, being tried
+
+The owner doesn't like the current layout and opens their coaching chat instead.
+A replacement is at **https://na-mythic.github.io/SwingLab/next/**. The app at the
+main address must not change to it until they say so.
+
+- Code: `apps/app/src/next/`, built by `vite.next.config.ts` into `dist/next`.
+  It uses the same store, engine and saved sessions as the live app.
+- It registers no service worker, because the live app's deletes every cache but
+  its own. So it needs a connection.
+- **Coach** (home) is a conversation. `talk.ts` turns each question into a
+  calculation from the player's own shots; `understand()` matches typed
+  questions. It is not a language model, and it says so when it can't match one.
+- **Shots** is every import: one picture from above, behind or side on
+  (`Stage.tsx`), every shot as a bar, each club's numbers against its target.
+  Three shades repeat through the bag so neighboring clubs never match.
+- **Practice** and **Your game** reuse the live app's plan, runner, badges and
+  irons panel.
+- To ship it: point `main.tsx` at `next/App`, move `next.css` over, drop the
+  components it replaces, fix the checks in `tools/check`, and bump the version.
 
 ## Where things stand
 

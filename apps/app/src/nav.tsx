@@ -11,7 +11,7 @@ import type { Club } from '@swinglab/core';
  * phone the back gesture is how people close things, and an app that exits
  * instead of closing the page you just opened feels broken.
  */
-export type Tab = 'today' | 'clubs' | 'sessions' | 'progress';
+export type Tab = 'today' | 'clubs' | 'sessions' | 'progress' | 'shots' | 'practice';
 
 export type Page =
   | { name: 'plan' }
